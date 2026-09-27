@@ -1,0 +1,297 @@
+'''
+The following code serves the following purpose: Cleaning the raw data from LSEG.
+
+The code records, for documentation purposes, how many companies remain available for the portfolio model each year after excluding certain sectors (gross number of companies) and how many companies remain available after excluding those companies that lack the necessary corporate data (net number of companies).
+
+This code provides two kinds of exclusion:
+  1. removing sectors that are not to be included in the portfolio model
+  2. removing from the raw data those companies that do not have all the data required to calculate the metrics.
+
+The code should save a table containing the usable companies for each year and generate two charts:
+  1. A bar chart showing the total number of companies in each year, the number of companies used, the number of companies from the excluded sectors, and the number of companies for which not all required data is available.
+  2. A line chart showing the trend in the number of companies that can be used, broken down by sector, and marking the lower limit of three companies per sector.
+
+The stored tables serve as the data source for the subsequent code.
+'''
+
+#Code 2: Cleanup algorithm to exclude specific sectors and companies without all data required
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Creating list of the necessary data set
+#     a. Dictionary of all metrics
+#     b. Creating content list of all necessary data
+# 4. Table creation of clean raw data files (excluding loop for sectors and incomplete datasets)
+# 5. Chart creation for visualising data
+#     a. Barchart: Overview inclusions and exclusions
+#     b. Line chart: Overview of number of companies for each sector
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+import matplotlib.pyplot as mpl                                                 #Library for simple data charts
+import seaborn as sbn                                                           #Library for visualising charts
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Setting observation period
+start_year = 2015                                                               #Start year
+end_year = 2025                                                                 #End year
+
+
+#File name and path for retrieving the files
+year_of_data = start_year
+file_name = f'PM_{year_of_data}_UNTERNEHMENSDATEN_ROH.csv'
+file_path = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Unternehmensdaten/{file_name}"
+
+#File name of results and storage location
+file_name_result = f'clean_data_table_{year_of_data}.csv'
+file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_result}"
+
+
+#List of basic columns (columns that are necessary for the identification of a company)
+basic_columns = ['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Periodenende', 'Veroeffentlichungsdatum', 'Periodenende_VJ', 'Veroeffentlichungsdatum_VJ']
+
+
+#List of excluded sectors
+excluded_sectors = ['Financials', 'Real Estate']                                #The following sectors are excluded from the portfolio model: Financials, Real Estate
+
+#Latest publish date
+latest_publish_date = '2023-05-31'                                              #Variable that excludes all companies whose data is published after the latest publishing date of the portfolio model (this variable is defined but is not currently used in the code, as it was possible to retrieve the raw data subject to this restriction)
+
+#Result lists
+result_list_all_necessary_raw_data = []                                         #List of all necessary raw data for the calculation of all metrics
+
+result_list_overall_included_sectors = []                                       #List for the number of all companies in the included sectors
+result_list_overall_excluded_sectors = []                                       #List for the number of all companies in the excluded sectors
+result_list_each_sector_included_companies = []                                 #List for the number of companies in each sector
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Creating list of the necessary data set
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Dictionary of all metrics
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Notes:
+#The keys of the dictionary are the names of the eight metrics for the calculation of the factor values.
+
+#The values of the dictionary are dictionaries containing the following keys:
+#    1.  Factor:   The assigned factor of the metric. The value of the key can be: 'value' or 'quality'.
+#    2.  Logic:    This key represents the economic interpretation of the metric and can be assigned two values: 'positive' or 'negative'. The former
+#                  means that a higher metric indicates better performance compared to comparable companies, while the latter means the opposite.
+#    3.  Raw_data: The data required to calculate the metric.
+#
+#This dictionary is used in this code to create a list of all necessary data, but will be used in the following code section to calculate the metrics in a loop.
+
+
+metric_dictionary = {
+    'Earnings_Yield': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Jahresueberschuss', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'Book_to_Price': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'Cashflow_to_Price': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Free_Cash_Flow', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'EBITDA_to_Enterprisevalue': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Aktien_ausstehend', 'Kurs_30_06', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
+    },
+    'Accurals': {
+        'factor': 'quality',
+        'logic': 'negativ',
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen_VJ']
+    },
+    'Leverage': {
+        'factor': 'quality',
+        'logic': 'negativ',
+        'raw_data': ['Gesamtverschuldung', 'Eigenkapital']
+    },
+    'Return_on_Assets': {
+        'factor': 'quality',
+        'logic': 'positiv',
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Gesamtvermoegen']
+    },
+    'Delta_Gross_Profit_Margin': {
+        'factor': 'quality',
+        'logic': 'positiv',
+        'raw_data': ['Bruttogewinn', 'Umsatz', 'Bruttogewinn_VJ', 'Umsatz_VJ']
+    }
+}
+
+
+# b. Creating content list of all necessary data
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+for metric_name, info in metric_dictionary.items():
+   for column_name in info['raw_data']:
+    if column_name not in result_list_all_necessary_raw_data:
+      result_list_all_necessary_raw_data.append(column_name)
+
+number_of_necessary_raw_data_columns = len(result_list_all_necessary_raw_data)
+
+print(f'The following {number_of_necessary_raw_data_columns} columns of companie balancshet and income statement data are necessary for the portfolio model:\n')
+print(f'{result_list_all_necessary_raw_data}\n\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Table creation of clean raw data files (excluding loop for sectors and incomplete datasets)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+all_necessary_columns = basic_columns + result_list_all_necessary_raw_data                                                                    #Creating a list of all necessary columns
+print(f'the following list are all columns that are copyed in the clean raw data table:\n{all_necessary_columns}\n\n')
+
+while year_of_data <= end_year:                                                                                                               #Loop to iterate over all raw data files
+  print(f'\n-------------------- Processing year: {year_of_data} --------------------\n')
+
+  file_name = f'PM_{year_of_data}_UNTERNEHMENSDATEN_ROH.csv'
+  file_path = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Unternehmensdaten/{file_name}"
+
+  print(f'-------------------- Current file: {file_name} --------------------\n')
+
+  data_file = pd.read_csv(file_path, sep=',')                                                                                                 #Retrieving file with raw data (separator CSV = comma)
+  data_file_copy = data_file.copy()                                                                                                           #Creating a copy of the raw data to ensure that raw data will not get lost
+
+  data_file_necessary_columns = data_file_copy[all_necessary_columns]                                                                         #Creating a new table with only the necessary columns
+
+  #1. Calculation of gross number of all companies within the raw data file
+  gross_number_companies = len(data_file_necessary_columns)                                                                                   #Number of companies before any exclusions
+
+  #2. Exclusion of unobserved sectors
+  #Included sectors
+  data_file_included_sectors = data_file_necessary_columns[~data_file_necessary_columns['GICS_Sektor'].isin(excluded_sectors)].copy()         #Creating a new table of all sectors that are included in the portfolio model
+  gross_number_included_companies = len(data_file_included_sectors)                                                                           #Number of companies after exclusion of unobserved sectors
+
+  #Excluded sectors
+  data_file_excluded_sectors = data_file_necessary_columns[data_file_necessary_columns['GICS_Sektor'].isin(excluded_sectors)].copy()          #Creating a new table of all sectors that are excluded from the portfolio model
+  gross_number_excluded_companies_sector = len(data_file_excluded_sectors)                                                                    #Number of companies after exclusion of unobserved sectors
+
+  #3. Exclusion of incomplete datasets
+  complete_datasets_companies = data_file_included_sectors.dropna(subset=all_necessary_columns).copy()                                        #Creates a new table on the base on the included sector table and deletes all unnecessary data columns
+  net_number_companies = len(complete_datasets_companies)                                                                                     #Number of companies after exclusion of incomplete datasets
+
+  deleted_datasets = gross_number_included_companies - net_number_companies                                                                   #Calculates the number of excluded companies due to incompleted datasets
+
+  #4. Data collection for each year
+  #Collection of overall data for each year
+  result_list_overall_included_sectors.append({
+      'year': year_of_data,
+      'gross_number_companies': gross_number_companies,
+      'gross_number_included_companies': gross_number_included_companies,
+      'gross_number_excluded_companies_sector': gross_number_excluded_companies_sector,
+      'net_number_companies': net_number_companies,
+      'deleted_datasets': deleted_datasets
+  })
+
+  #Collection of data for each sector
+  number_companies_in_each_sector = complete_datasets_companies['GICS_Sektor'].value_counts().reset_index()
+
+  number_companies_in_each_sector.columns = ['GICS_Sektor', 'number_companies']
+  number_companies_in_each_sector['year'] = year_of_data
+  result_list_each_sector_included_companies.append(number_companies_in_each_sector)
+
+  #5. Storing cleaned raw data
+  file_name_result = f'clean_data_table_{year_of_data}.csv'
+  file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_result}"
+
+  complete_datasets_companies.to_csv(file_path_result, index=False)
+
+  year_of_data += 1
+
+  print(f'Gross number of companies (overall): {gross_number_companies} | Gross number of companies (included sctors): {gross_number_included_companies} | Usable number of companies: {net_number_companies}\n')
+  print(f'Processing succesfull! \n {file_name_result} stored in {file_path_result} as {file_name_result}\n\n')
+
+print("-------------------- Loop successfully completed --------------------\n")
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Chart creation for vidualising data
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print("\n\n-------------------- Creating charts --------------------\n\n")
+
+#Creating DataFrames
+overall_statistik = pd.DataFrame(result_list_overall_included_sectors)
+each_sector_statistik = pd.concat(result_list_each_sector_included_companies, ignore_index=True)
+
+
+# a. Bar chart: Overview of inclusions and exclusions
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f"-------------------- Creating barchart --------------------\n\n")
+
+mpl.figure(figsize=(12, 6))                                                     #Opening a new figure for the chart
+
+#Reorganising of the structure (this code converts the position of the columns 'gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'deleted_datasets' to rows and gives them all the column name 'category')
+organising_data_stucture = overall_statistik.melt(id_vars=['year'], value_vars=['gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'deleted_datasets'],var_name = 'category', value_name='numbers of companies')
+
+#Creating the bar chart
+sbn.barplot(data=organising_data_stucture, x='year', y='numbers of companies', hue='category', palette='viridis')
+
+#Characteristics of the chart
+mpl.title('Inclusion and exclusion of companies per year', fontsize=16, pad=15)
+mpl.xlabel('Year', fontsize=14)
+mpl.ylabel('Number of companies', fontsize=14)
+mpl.grid(True, linestyle='--', axis='y')
+mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title='Category')
+
+#Storing the result chart
+file_name_result_grafic_overall = f'Grafiken_overall.png'
+file_path_result_grafic_overall = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/Grafiken/{file_name_result_grafic_overall}"
+
+mpl.savefig(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/Grafiken/{file_name_result_grafic_overall}", dpi=300, bbox_inches='tight')
+mpl.show()
+
+mpl.close()                                                                     #Closing of the chart figure
+
+
+# b. Line chart: Overview of the number of companies for each sector
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f"\n\n-------------------- Creating lienchart --------------------\n\n")
+
+mpl.figure(figsize=(12, 6))                                                     #Opening a new figure for the chart
+
+#Creating the line chart
+sbn.lineplot(data=each_sector_statistik, x='year', y='number_companies', hue='GICS_Sektor', marker='o', linewidth=2)
+
+#Creating the bottom line of needed companies
+mpl.axhline(y=3, color='red', linestyle='--', label='Minimum number of companies')
+
+#Characteristics of the chart
+mpl.title('Number of companies for each sector per year', fontsize=16, pad=15)
+mpl.xlabel('Year', fontsize=14)
+mpl.ylabel('Number of companies', fontsize=14)
+mpl.xticks(range(start_year, end_year + 1, 1))
+mpl.grid(True, linestyle='--', axis='y')
+mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title='GICS-Sectors')
+mpl.tight_layout()
+
+#Storing the result chart
+file_name_result_grafic_sector = f'Grafiken_sector.png'
+file_path_result_grafic_sector = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/Grafiken/{file_name_result_grafic_sector}"
+
+mpl.savefig(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/Grafiken/{file_name_result_grafic_sector}", dpi=300, bbox_inches='tight')
+mpl.show()
+
+mpl.close()                                                                     #Closing of the chart figure
+
+print(f"\n\n-------------------- End of Code --------------------")
