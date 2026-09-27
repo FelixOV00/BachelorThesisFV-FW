@@ -1,0 +1,185 @@
+#This code can be used to backtest the overall quality of the raw data.
+#The code creates sector-specific data tables that can give an overview of the data in each sector and its development over the observation period.
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Creating summary content table of raw data for each year
+# 4. Creating summary content table of all years
+# 5. Creating result charts of missing data in percent over all years
+# 6. Table of the most missing financial data for each sector
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+from matplotlib import lines
+import pandas as pd                                                             #Library for table creation and calculation
+import matplotlib.pyplot as mpl                                                 #Library for simple data charts
+import seaborn as sbn                                                           #Library for visualising charts
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Setting observation period
+start_year = 2015                                                               #Start year of raw data (rebalancing year)
+end_year = 2025                                                                 #End year of raw data (rebalancing year)
+
+#File name and path for retrieving the files
+year_of_data = start_year
+file_name = f'PM_{start_year}_UNTERNEHMENSDATEN_ROH.csv'
+file_path = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Unternehmensdaten/{file_name}"
+
+#File name of results and storage location
+file_name_result = f'sectorevaluation_{year_of_data}.csv'
+file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/{file_name_result}"
+
+#Result lists
+result_list_sector_summary = []                                                 #List for result table (short summary)
+result_list_sector_missing_data = []                                            #List of top 3 missing data points for each sector
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Creating summary content table of raw data for each year
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+while year_of_data <= end_year:                                                                                                                                                 #Loop to iterate over all raw data files
+  print(f'-------------------- Processing year: {year_of_data} --------------------\n')
+
+  #1. Placing all file variables in the loop for dynamic renaming
+  file_name = f'PM_{year_of_data}_UNTERNEHMENSDATEN_ROH.csv'
+  file_path = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Unternehmensdaten/{file_name}"
+  file_name_result = f'sectorevaluation_{year_of_data}.csv'
+  file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/{file_name_result}"
+
+  print(f'-------------------- Current file: {file_name} --------------------\n')
+
+  data_file = pd.read_csv(file_path, sep=',')                                                                                                                                   #Retrieving file with raw data (separator CSV = comma)
+  data_file_copy = data_file.copy()                                                                                                                                             #Creating a copy of the raw data to ensure that raw data will not get lost
+
+  data_file_copy['labeling_missing_data'] = data_file_copy.iloc[:,4:].isnull().any(axis=1)                                                                                      #Labeling if data of a company is missing for portfolio model
+
+  #2. Creating a new table grouped by GICS sectors
+  gics_sector = data_file_copy.groupby('GICS_Sektor').agg(company_per_sector=('Instrument', 'count'), company_missing_data=('labeling_missing_data', 'sum')).reset_index()
+
+  #3. New columns with percentage data, filename, and rebalancing year
+  gics_sector['company_missing_data_in_percent'] = ((gics_sector['company_missing_data'] / gics_sector['company_per_sector']) * 100).round(4)
+  gics_sector['company_with_full_data_in_percent'] = (100 - gics_sector['company_missing_data_in_percent']).round(4)
+  gics_sector['file_name'] = file_name
+  gics_sector['year_of_data'] = year_of_data
+
+  #4. Organising columns
+  gics_sector = gics_sector[['file_name', 'year_of_data', 'GICS_Sektor', 'company_per_sector', 'company_missing_data', 'company_missing_data_in_percent', 'company_with_full_data_in_percent']]
+
+  gics_sector.to_csv(file_path_result, index=False)                                                                                                                             #Storing result files
+  result_list_sector_summary.append(gics_sector)                                                                                                                                #Attach result table to result_list
+
+  year_of_data += 1
+
+  print(f'Processing succesfull! \n {file_name} stored in {file_path_result} as {file_name_result}\n')
+
+print(f'All files processed and stored on GoogleDrive.\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Creating summary content table of all years
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+sectorevaluation_all_years = pd.concat(result_list_sector_summary, ignore_index=True)                                                                                             #Creating summary table of all years
+
+sectorevaluation_all_years.to_csv(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/sectorevaluation_all_years.csv", index=False)                  #Storing result files
+
+print('File "sectorevaluation_all_years" processed and stored on GoogleDrive.\n-------------------------------------------------------------------------------------------------------------\n\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Creating result charts of missing data in percent over all years
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Creating chart of all sectors over all years
+#Copy of sector evaluation table
+table_for_chart = sectorevaluation_all_years.copy()
+#Creating new table grouped by 'year_of_data' - year
+table_for_chart = table_for_chart.groupby('year_of_data').agg(total_companies=('company_per_sector', 'sum'), total_companies_missing_data=('company_missing_data', 'sum')).reset_index()
+#Calculating a new column of total missing data (absolute and in percent)
+table_for_chart['total_missing_data_in_percent'] = ((table_for_chart['total_companies_missing_data'] / table_for_chart['total_companies']) * 100).round(4)
+#Creating chart with size 10,5
+mpl.figure(figsize=(10, 5))
+#Line chart characteristics
+sbn.lineplot(data=table_for_chart, x='year_of_data', y='total_missing_data_in_percent', marker='o', color='red', linewidth=2.5)
+
+mpl.title('Development of missing data over years in percent', fontsize=16, pad=15)
+mpl.xlabel('Year', fontsize=14)
+mpl.ylabel('Missing data in percent', fontsize=14)
+mpl.grid(True, linestyle='--', alpha=0.5)
+mpl.xticks(range(start_year, end_year + 1, 1))
+
+mpl.savefig(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/Development of missing data.png", bbox_inches='tight')
+mpl.show()
+
+#Creating chart for each sector with size 14,7
+mpl.figure(figsize=(14, 7))
+#Line chart characteristics
+sbn.lineplot(data=sectorevaluation_all_years, x='year_of_data', y='company_missing_data_in_percent', hue='GICS_Sektor', marker='o', linewidth=2)
+
+mpl.title('Development of missing data for each sector over years in percent', fontsize=16, pad=15)
+mpl.xlabel('Year', fontsize=14)
+mpl.ylabel('Missing data in percent', fontsize=14)
+mpl.grid(True, linestyle='--', alpha=0.6)
+mpl.xticks(range(start_year, end_year + 1, 1))
+
+mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title='GICS_Sector')
+mpl.tight_layout()
+
+mpl.savefig(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/Development of missing data each sector.png", bbox_inches='tight')
+mpl.show()
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 6. Table of the most missing financial data for each sector
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n\n-------------------------------------------------------------------------------------------------------------\n-------------------------------------------- Creating a table of the most missing financial data for each sector --------------------------------------------')
+#File name and path for retrieving the files
+year_of_data = start_year
+
+file_name = f'PM_{year_of_data}_UNTERNEHMENSDATEN_ROH.csv'
+file_path = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Unternehmensdaten/{file_name}"
+
+missing_data_table_sector = pd.read_csv(file_path, sep=',')                                                               #Retrieving file with raw data (separator CSV = comma)
+missing_data_table_sector = missing_data_table_sector.copy()                                                              #Creating a copy of the raw data to ensure that raw data will not get lost
+
+missing_data_sector = missing_data_table_sector[['GICS_Sektor'] + list(missing_data_table_sector.columns[4:])]
+
+for sector, groupe in missing_data_sector.groupby('GICS_Sektor'):
+  companies_in_sector = len(groupe)                                                                                       #Number of companies in each sector
+  companies_missingdata_in_sector = groupe.iloc[:,4:].isnull().sum()                                                      #Number of missing financial data in each sector and each financial data point
+  companies_missingdata_in_percent = ((companies_missingdata_in_sector / companies_in_sector) * 100).round(4)             #Percentage of companies with missing data for each financial data in each sector
+  top5_missing_data_in_sector = companies_missingdata_in_percent.nlargest(5)                                              #Top 5 missing financial data in each sector
+  sector_result = {                                                                                                       #Creating a dictionary with the name of the most missing financial data in each sector and its percentage of missing data
+      'GICS_Sector': sector,                                                                                                #Name of the sector
+      'Platz_1_Spalte': top5_missing_data_in_sector.index[0],                                                               #Name of the most missing financial data
+      'Platz_1_Fehlend_Prozent': top5_missing_data_in_sector.values[0],                                                     #Percentage of this missing financial data in this sector
+      'Platz_2_Spalte': top5_missing_data_in_sector.index[1],                                                               #and so on...
+      'Platz_2_Fehlend_Prozent': top5_missing_data_in_sector.values[1],
+      'Platz_3_Spalte': top5_missing_data_in_sector.index[2],
+      'Platz_3_Fehlend_Prozent': top5_missing_data_in_sector.values[2],
+      'Platz_4_Spalte': top5_missing_data_in_sector.index[3],
+      'Platz_4_Fehlend_Prozent': top5_missing_data_in_sector.values[3],
+      'Platz_5_Spalte': top5_missing_data_in_sector.index[4],
+      'Platz_5_Fehlend_Prozent': top5_missing_data_in_sector.values[4]
+  }
+  result_list_sector_missing_data.append(sector_result)                                                                     #Attach result dictionary to result_list (only with a dictionary can a DataFrame be created)
+
+print(f'-------------------- Processing succeccfull --------------------\n')
+missing_data_table = pd.DataFrame(result_list_sector_missing_data)                                                          #Creating a table with the result list
+file_name_result = f'missing_data_sector__all_years.csv'
+file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/{file_name_result}"
+missing_data_table.to_csv(file_path_result, index=False)                                                                    #Storing result files
+missing_data_table
+
