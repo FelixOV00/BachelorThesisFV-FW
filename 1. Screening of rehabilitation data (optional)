@@ -1,6 +1,10 @@
-#This code can be used to backtest the overall quality of the raw data.
-#The code creates sector-specific data tables that can give an overview of the data in each sector and its development over the observation period.
+'''
+This code can be used to backtest the overall quality of the raw data.
 
+The code creates sector-specific data tables that can give an overview of the data in each sector and its development over the observation period.
+'''
+
+Code 1: Screening of rehabilitation data (optional)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
