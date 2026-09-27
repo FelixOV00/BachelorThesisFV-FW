@@ -1,0 +1,668 @@
+'''
+The code serves the following purpose: using raw data retrieved from LSEG to:
+  1. calculate the relevant metrics
+  2. normalising the distribution of the metrics based on: no normalising procedure, Inverse Hypebolic Sine function, Yeo Johnson function, Winsorizing, Trimming
+  3. calculate the corresponding Z-scores for factor construction based on these (normalised) metrics
+  4. creating of two new tables:
+      a. control table: This table will display all raw data, the calculated metrics, the normalised metric, and the Z-scores. It will be structured to show the raw data for a specific metric, followed by the (normalised) metric itself, and the corresponding Z-score.
+      b. processing table: This table will be used for the subsequent processing steps performed by the next piece of code. It contains only the results relevant to further calculations, thereby ensuring traceability throughout the process.
+'''
+
+#Code 3: Table creation for calculating metrics, normalising metrics and z-transformation.
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Definition of all metrics of the portfolio model
+#     a. Value-metrics
+#     b. Quality-metrics
+#     c. Dictionary of all metrics (including raw data columns and specifications)
+#     d. Algorithm for decision of the underlying function (metric)
+# 4. Normalising metric procedures
+#     a. Normalising procedure definitions
+#     b. Algorithm for decision of the underlying function (normalising)
+# 5. Calculating z-transformation
+# 6. Creating tables of each year
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+import scipy.stats as sc                                                        #Extended library for statistical calculations (needed for Yeo-Johnson and Winsorizing)
+from scipy.stats import mstats                                                  #Due to the length of the library scipy, the subsection mstats for Winsorizing has to be imported separately
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Setting observation period
+start_year = 2015                                                               #Start year
+end_year = 2025                                                                 #End year
+
+
+#Setting procedure for metric
+nomalising_procedure = 'tri'                                                    #Parameter of determination for the normalising procedure: 'nouse' = no normalising | 'IHS' = Inverse Hyperbolic Sine function | 'YJT' = Yeo Johnson Transformation | 'win' = Winsorizing | 'tri' = Trimming
+# Procedure names:
+# No normalising = 'nouse'
+# Inverse Hyperbolic Sine function = 'IHS'
+# Yeo Johnson Transformation = 'YJT'
+# Winsorizing = 'win'
+# Trimming = 'tri'
+
+
+#Winsorizing parameters:
+win_upper_value = 0.025                                                         #This is the upper parameter for the normalisation procedure "Winsorizing" (=win). It is the upper border from where all values are replaced with the last value, which fits in the distribution.
+win_lower_value = 0.025                                                         #This is the lower parameter for the normalisation procedure "Winsorizing" (=win). It is the lower border from where all values are replaced with the first value, which fits in the distribution.
+
+#Trimming parameters:
+tri_upper_value = 0.975                                                         #This is the upper parameter for the normalisation procedure "Trimming" (=tri). It is the upper border from where all values above are cut off.
+tri_lower_value = 0.025                                                         #This is the lower parameter for the normalisation procedure "Trimming" (=tri). It is the lower border from where all values below are cut off.
+
+
+#File name and path for retrieving the files
+year_of_data = start_year
+file_name = f'clean_data_table_{year_of_data}.csv'
+file_path = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name}"
+
+#File name of results and storage location
+file_name_result = f'metric_calculation_{year_of_data}_{nomalising_procedure}.csv'
+file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_calculation_documentation/{file_name_result}"
+
+#Dummy retrieving of DataFrame
+raw_data_file = pd.read_csv(file_path, sep=',')
+
+#Placement of result lists
+result_list_metric_calculation = []                                             #List of results for each year of raw data
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Definition of all metrics of the portfolio modell
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Value-metrics
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Earnings yield
+#Description: Calculation of the metric earnings yield.
+
+#Input:
+#Three arguments are necessary:
+# price = the stock price of the company at time t
+# outstandingshares = the amount of outstandingshares of the company at time t
+# earnings = net income of the company
+
+#Output:
+# ey = earnings yield of the company
+
+def earningsyiel(price, outstandingshares, earnings):
+  ey = earnings / (price * outstandingshares)
+  return ey
+
+
+#Book-to-price
+#Description: Calculation of the metric book-to-price. In this calculation the book value is
+#defined as the difference between total assets and total debt of the company and is calculated in
+#this function. However the function does not return the result of this calculation.
+
+#Input:
+#Four arguments are necessary:
+# price = the stock price of the company at time t
+# outstandingshares = the amount of outstandingshares of the company at time t
+# totalassets = total assets of the company
+# debt = total debt of the company
+
+#Output:
+# bp = book-to-price metric of the company
+
+def booktoprice(price, outstandingshares, totalassets, debt):
+  book = totalassets - debt
+  bp = book / (price * outstandingshares)
+  return bp
+
+
+#Cashflow-to-price
+#Description: Calculation of the metric cashflow-to-price.
+
+#Input:
+#Three arguments are necessary:
+# price = the stock price of the company at time t
+# outstandingshares = the amount of outstandingshares of the company at time t
+# cashflow = free cash flow of the company
+
+#Output:
+# cp = cashflow-to-price metric of the company
+
+def cashflowtoprice(price, outstandingshares, cashflow):
+  cp = cashflow / (price * outstandingshares)
+  return cp
+
+
+#EBITDA to Enterprise value
+# Description: Calculation of the metric EBITDA to Enterprise value. In order to calculate
+#the EBITDA to Enterprise value metric this function also calculates the enterprise value of a
+#firm, but does not return the result as another output of the function.
+
+#Input:
+#Five arguments are necessary:
+# price = the stock price of the company at time t
+# outstandingshares = the amount of outstandingshares of the company at time t
+# liquidity = total liquidity of the company
+# debt = total debt of the company
+# ebitda = EBITDA of the company
+
+#Output:
+# ebitdatoev = EBITDA to Enterprise value metric of the company
+
+def ebitda_to_ev(price, outstandingshares, debt, liquidity, ebitda):
+  ev = (price * outstandingshares) + debt - liquidity
+  ebitdatoev = ebitda / ev
+  return ebitdatoev
+
+
+# b. Quality-metrics
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Note: All arguments with '1' are data of year t and all arguments with '2' are data of year t-1 (previous year)
+
+#Accrual (Joseph Piotroski)
+#Description: Calculation of the accruals of a company as a proportion of total assets. This metric has
+#different calculation definitions. In this code the following definition of Joseph Piotroski is used:
+#"I define the variable ACCRUAL as the current year's net income before extraordinary items less cash flow from operations,
+#scaled by beginning-of-the-year total assets." (Piotroski, J, 2000, p. 8).
+
+#Input:
+#Three arguments are necessary:
+# netpbexi = netprofits before extraordinary items of year t
+# cfoperatings = cash flow from operations of year t
+# totalassets2 = total assets of year t-1 (previous year)
+
+#Output:
+# accrural_scaled = accrual metric of the company
+
+def accural(netpbexi, cfoperatings, totalassets2):
+  accrural_scaled = (netpbexi - cfoperatings) / totalassets2
+  return accrural_scaled
+
+
+#Leverage
+#Description: Calculation of the leverage of a company.
+
+#Input:
+#Two arguments are necessary:
+# debt = total debt of the company
+# equity = total equity of the company
+
+#Output:
+# leverage = leverage metric of the company
+
+def leverage(debt, equity):
+  leverage = debt / equity
+  return leverage
+
+
+#Return on assets (ROA)
+#Description: Calculation of the return on assets of a company.
+
+#Input:
+#Two arguments are necessary:
+# netpbexi = netprofits before extraordinary items of the company
+# totalassets = total assets of year t
+
+#Output:
+# roa = return on assets metric of the company
+
+def return_on_assets(netpbexi, totalassets):
+  roa = netpbexi / totalassets
+  return roa
+
+
+#Delta gross profit margin
+#Description: Calculation of the gross profit margin delta between year t and the previous year t-1 of a company.
+
+#Input:
+#Four arguments are necessary:
+# grossprofit1 = gross profit of the company at time t (current year)
+# grossprofit2 = gross profit of the company at time t-1 (previous year)
+# revenue1 = revenue of the company at time t (current year)
+# revenue2 = revenue of the company at time t-1 (previous year)
+
+#Output:
+# delta_gpm = profit margin delta metric of the company
+
+def gross_profit_margin(grossprofit1, grossprofit2, revenue1, reveneu2):
+  gpm1 = grossprofit1 / revenue1
+  gpm2 = grossprofit2 / reveneu2
+  delta_gpm = gpm1 - gpm2
+  return delta_gpm
+
+
+# c. Dictionary of all metrics (including raw data columns and specifications)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Notes:
+#The keys of the dictionary are the names of the eight metrics for the calculation of the factor values.
+
+#The values of the dictionary are dictionaries containing the following keys:
+#    1.  Factor:   The assigned factor of the metric. The value of the key can be: 'value' or 'quality'.
+#    2.  Logic:    This key represents the economic interpretation of the metric and can be assigned two values: 'positive' or 'negative'. The former
+#                  means that a higher metric indicates better performance compared to comparable companies, while the latter means the opposite.
+#    3.  Raw_data: The data required to calculate the metric.
+
+#This dictionary is used in this code to calculate the metrics in a loop.
+
+metric_dictionary = {
+    'Earnings_Yield': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Jahresueberschuss', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'Book_to_Price': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'Cashflow_to_Price': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Free_Cash_Flow', 'Kurs_30_06', 'Aktien_ausstehend']
+    },
+    'EBITDA_to_Enterprisevalue': {
+        'factor': 'value',
+        'logic': 'positiv',
+        'raw_data': ['Aktien_ausstehend', 'Kurs_30_06', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
+    },
+    'Accurals': {
+        'factor': 'quality',
+        'logic': 'negativ',
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen_VJ']
+    },
+    'Leverage': {
+        'factor': 'quality',
+        'logic': 'negativ',
+        'raw_data': ['Gesamtverschuldung', 'Eigenkapital']
+    },
+    'Return_on_Assets': {
+        'factor': 'quality',
+        'logic': 'positiv',
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Gesamtvermoegen']
+    },
+    'Delta_Gross_Profit_Margin': {
+        'factor': 'quality',
+        'logic': 'positiv',
+        'raw_data': ['Bruttogewinn', 'Umsatz', 'Bruttogewinn_VJ', 'Umsatz_VJ']
+    }
+}
+
+
+# d. Algorithm for decision of the underlying function (metric)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: Decision algorithm for the calculation of the eight company metrics in a loop. This function controls the metrics that are
+#calculated, the necessary data for a calculation (stored in the inner dictionary of the metric_dictionary) and the name of the file with the
+#raw data. This function calls the defined calculation function of the metrics.
+
+#Input:
+#Three arguments are necessary:
+# metric_name = name of the metric that is calculated
+# dictionary_info = name of the inner dictionary of the metric_dictionary to extract the necessary data for a calculation
+# file_name = name of the variable that consists of the file with the raw data
+
+#Output:
+# metric_value = the calculated metric of the company
+
+def metric_decision_calculation(metric_name, dictionary_info, file_name):
+  #1. Earnings Yield
+  if metric_name == 'Earnings_Yield':                                                                                   #Examines the metric (in this row earnings yield)
+    required_data = dictionary_info['raw_data']                                                                         #Searches for the raw data in the dictionary 'metric_dictionary'
+
+    earnings_ey = file_name[required_data[0]]                                                                           #This section defines the arguments of the metric
+    price_ey = file_name[required_data[1]]
+    outstandingshares_ey = file_name[required_data[2]]
+
+    metric_value = earningsyiel(price=price_ey, earnings=earnings_ey, outstandingshares=outstandingshares_ey)           #This row calls the defined function of the metric
+                                                                                                                        #The function is defined for all metrics in the same way.
+  #2. Book-to-Price
+  elif metric_name == 'Book_to_Price':
+    required_data = dictionary_info['raw_data']
+
+    totalassets_bp = file_name[required_data[0]]
+    debt_bp = file_name[required_data[1]]
+    price_bp = file_name[required_data[2]]
+    outstandingshares_bp = file_name[required_data[3]]
+
+    metric_value = booktoprice(price=price_bp, totalassets=totalassets_bp, debt=debt_bp, outstandingshares=outstandingshares_bp)
+
+  #3. Cashflow-to-Price
+  elif metric_name == 'Cashflow_to_Price':
+    required_data = dictionary_info['raw_data']
+
+    cashflow_cp = file_name[required_data[0]]
+    price_cp = file_name[required_data[1]]
+    outstandingshares_cp = file_name[required_data[2]]
+
+    metric_value = cashflowtoprice(price=price_cp, cashflow=cashflow_cp, outstandingshares=outstandingshares_cp)
+
+  #4. EBITDA_to_Enterprisevalue
+  elif metric_name == 'EBITDA_to_Enterprisevalue':
+    required_data = dictionary_info['raw_data']
+
+    outstandingshares_ebev = file_name[required_data[0]]
+    price_ebev = file_name[required_data[1]]
+    debt_ebev = file_name[required_data[2]]
+    liquidity_ebev = file_name[required_data[3]]
+    ebitda_ebev = file_name[required_data[4]]
+
+    metric_value = ebitda_to_ev(price=price_ebev, outstandingshares=outstandingshares_ebev, debt=debt_ebev, liquidity=liquidity_ebev, ebitda=ebitda_ebev)
+
+  #5. Accurals - Joseph Piotroski
+  elif metric_name == 'Accurals':
+    required_data = dictionary_info['raw_data']
+
+    netpbexi_acc = file_name[required_data[0]]
+    cfoperatings_acc = file_name[required_data[1]]
+    totalassets2_acc = file_name[required_data[2]]
+
+    metric_value = accural(netpbexi=netpbexi_acc, cfoperatings=cfoperatings_acc, totalassets2=totalassets2_acc)
+
+  #6. Leverage
+  elif metric_name == 'Leverage':
+    required_data = dictionary_info['raw_data']
+
+    debt_lev = file_name[required_data[0]]
+    equity_lev = file_name[required_data[1]]
+
+    metric_value = leverage(debt=debt_lev, equity=equity_lev)
+
+  #7. Return_on_Assets
+  elif metric_name == 'Return_on_Assets':
+    required_data = dictionary_info['raw_data']
+
+    netpbexi_roa = file_name[required_data[0]]
+    totalassets_roa = file_name[required_data[1]]
+
+    metric_value = return_on_assets(netpbexi=netpbexi_roa, totalassets=totalassets_roa)
+
+  #8. Delta_Gross_Profit_Margin
+  elif metric_name == 'Delta_Gross_Profit_Margin':
+    required_data = dictionary_info['raw_data']
+
+    grossprofit1_dgpm = file_name[required_data[0]]
+    revenue1_dgpm = file_name[required_data[1]]
+    grossprofit2_dgpm = file_name[required_data[2]]
+    revenue2_dgpm = file_name[required_data[3]]
+
+    metric_value = gross_profit_margin(grossprofit1=grossprofit1_dgpm, grossprofit2=grossprofit2_dgpm, revenue1=revenue1_dgpm, reveneu2=revenue2_dgpm)
+
+  return metric_value
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Calculating normal distribution
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Normalising procedure definitions
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. No normalising
+#Description: This function returns a specific calculated metric without normalization (this function copies the metric).
+
+#Input:
+#One argument is necessary:
+# metric_name = name of the metric that is calculated
+
+#Output:
+# metric_name = calculated metric without normalization
+
+def nouse_normalisation(metric_name):
+  return metric_name
+
+
+#2. Inverse hyperbolic sine function
+#Description: This function returns a specific metric normalized using the inverse hyperbolic sinus function.
+
+#Input:
+#One argument is necessary:
+# metric_name = name of the metric that is calculated
+
+#Output:
+# metric_name = normalised metric via the inverse hyperbolic sine function
+
+def ihs_normalisation(metric_name):
+  return np.arcsinh(metric_name)
+
+
+#3. Yeo Johnson function
+#Description: This function returns a specific metric normalized using the Yeo Johnson function. This function calls the ihs function form the scipy
+#library. Due to the reason, that the function is sensitive to missing data points, all missing data points are excluded in this function, but will
+#still return NaN as result in the case that the function cannot be applied.
+
+#Input:
+#One argument is necessary:
+# metric_name = name of the metric that is calculated
+
+#Output:
+#Two posible outputs:
+# result = mormalised metric via the Yeo Johnson function
+# false_result = in the case that the function cannot calculate the normalised metric it returns NaN as a result
+
+def yjt_normalisation(metric_name):
+  try:
+    data_without_nan = metric_name.dropna()                                                                                       #The Yeo Johnson function is sensitive to missing data points, so all missing data points are excluded in this variable to ensure that the function will work.
+    transformed_data, _ = sc.yeojohnson(data_without_nan)                                                                         #Calculation of the Yeo Johnson function over the variable 'data_without_nan'. | Note: ', _' is a replacement of the lambda value of the function. This function usually gives two values back: transformed data and the lambda value (the lambda value is for the purpose of this code not neccessary so it is excluded)
+    result = metric_name.copy()                                                                                                   #Creating a copy of the original metric (to copy the structure of the column).
+    result[metric_name.notna()] = transformed_data                                                                                #Fills the copy of the original metric data with the results of the transformation.
+    return result
+
+  except Exception:                                                                                                               #Feedback section if the function returns no results
+    print(f'Warning: Yeo Johnson Funktion was not successfull for metric: {metric_name}. Whole column is sett on NaN')
+    false_result = pd.Series(np.nan, index=metric_name.index, name=metric_name.name)                                              #Creates a column that returns only NaN as a result of this transformation
+    return false_result
+
+
+#4. Winsorizing
+#Description: This function returns a specific metric normalized using Winsorizing.
+
+#Input:
+#Three arguments are necessary:
+#Note: The arguments lower_limit and upper_limit are defined by the variables 'win_upper_value' and 'win_lower_value' (these variables
+#      can be found in the parameter section of this code)
+
+# metric_name = name of the metric that is calculated
+# lower_limit = It is the lower border from where all values are replaced with the last value, which fit in the distribution.
+# upper_limit = It is the upper border from where all values are replaced with the last value, which fit in the distribution.
+
+#Output:
+# result = normalised metric via Winsorizing
+
+def win_normalisation(metric_name, lower_limit=win_lower_value, upper_limit=win_upper_value):
+  result_array = sc.mstats.winsorize(metric_name.fillna(metric_name.median()), limits=(lower_limit, upper_limit))                 #Calls the winsorizing function form 'scipy': metric_name.fillna(metric_name.median() = due to the reason, that this function can not work with missing data all empty (NaN) cells are replaced with the median of the distribution | limits=(lower_limit, upper_limit) = function to sett the upper and lower boundery of the winsorizing function
+
+  result = pd.Series(result_array, index=metric_name.index, name=metric_name.name)                                                #Transforming the array into a DataFrame column with the metric name as the column's name.
+  result[metric_name.isna()] = np.nan                                                                                             #Deletes the median in the cells which were originally empty
+
+  return result
+
+
+#5. Trimming
+#Description: This function returns a specific metric normalized using Trimming.
+
+#Input:
+#Three arguments are necessary:
+#Note: The arguments lower_percentile and upper_percentile are defined by the variables tri_lower_value and tri_upper_value
+#      (these variables can be found in the parameter section of this code)
+
+# metric_name = name of the metric that is calculated
+# lower_percentile = It is the upper border (percentile) from where all values above are cut off.
+# upper_percentile = It is the upper border (percentile) from where all values above are cut off.
+
+#Output:
+# result = normalised metric via Trimming
+
+def tri_normalisation(metric_name, lower_percentile=tri_lower_value, upper_percentile=tri_upper_value):
+  #Setting the boundary of the distribution (boundary for excluding values)
+  lower_boundary = metric_name.quantile(lower_percentile)                                                                         #Calculates the lower boundary of the distribution
+  upper_boundary = metric_name.quantile(upper_percentile)                                                                         #Calculates the upper boundary of the distribution
+
+  result = metric_name.copy()                                                                                                     #Creating a copy of the original metric column.
+  result[(metric_name < lower_boundary) | (metric_name > upper_boundary)] = np.nan                                                #Setting all metric values which are above the upper (below the lower) boundary to the value NaN (with that the z-value will not be calculated)
+
+  return result
+
+
+# b. Algorithm for decision of the underlying function (normalising)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function controls the usage of the normalising procedure. The decision is based on the value of the variable
+#"normalising_procedure" in the parameter section.
+
+#Input:
+#Two arguments are necessary:
+# metric_name = name of the metric that is calculated
+# procedure = normalising procedure that is used
+
+#Output:
+#Two posible outputs:
+# {normalising_procedure}_normalisation = normalsing function for the metric values
+# ValueError = in the case that the function cannot calculate the chosen normalising procedure it returns an error message
+
+def normalisation_decision(metric_name, procedure=nomalising_procedure):
+  if procedure == 'nouse':
+    return nouse_normalisation(metric_name)
+  elif procedure == 'IHS':
+    return ihs_normalisation(metric_name)
+  elif procedure == 'YJT':
+    return yjt_normalisation(metric_name)
+  elif procedure == 'win':
+    return win_normalisation(metric_name)
+  elif procedure == 'tri':
+    return tri_normalisation(metric_name)
+  else:
+    raise ValueError(f'ERROR: Invalid nomalising procedure: {procedure}. The normalising procedure is not defined. Please check the parameter section.')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Calculating z-transformation
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Note: The economic interpretation of the different metrics can be different for each metric. Due to that the z-transformation does have two definitions depending on the metric
+
+#1. Metrics whose increasing value is positive (earnings yield, book-to-price, cashflow-to-price, EBITDA to Enterprise value, ROA, delta gross profit margin)
+#Description: This function calculates the z-value of a (normalised) metric in its original definition assuming that a higher value of a metric is positive.
+
+#Input:
+#Three arguments are necessary:
+# x = actual value of the (normalised) metric
+# my = mean of the (normalised) metric
+# sigma = standard deviation of the (normalised) metric
+
+#Output:
+# z = z-value of a (normalised) metric
+
+def z_value_positiv(x, my, sigma):
+  z = (x - my) / sigma
+  return z
+
+
+#2. Metrics whose increasing value is negative (accruals, leverage)
+#Description: This function calculates the z-value of a (normalised) metric in its adjusted definition assuming that a lower value of a metric is positive.
+
+#Input:
+#Three arguments are necessary:
+# x = actual value of the (normalised) metric
+# my = mean of the (normalised) metric
+# sigma = standard deviation of the (normalised) metric
+
+#Output:
+# z = z-value of a (normalised) metric
+
+def z_value_negativ(x, my, sigma):
+  z = (my - x) / sigma
+  return z
+
+
+#3. function to control the use of both functions
+#Description: This function controls the usage of the functions of the z-value dependent on the economic interpretation of the underlying metric (positive or 
+#negative) that is stored in the metric dictionary of this code. The function calculates the required mean and standard deviation and calls the z-value functions.
+
+#Input:
+#One argument is necessary:
+# metric_name = name of the metric
+
+#Output:
+# z_value = z-value of a (normalised) metric based on its economic interpretation
+
+def calculate_z_value(metric_name):                                             #Note: The column must have the same name as the metric's name in the dictionary
+  my = metric_name.mean()                                                         #Mean of the metric
+  sigma = metric_name.std()                                                       #Standard deviation of the metric
+
+  controll_name = metric_name.name                                                #Name of the metric for further calculation
+  logic_typ = metric_dictionary[controll_name]['logic']                           #Logic (positive or negative) of the metric for further calculation
+
+  if logic_typ == 'positiv':                                                      #Controls the type of z-transformation function
+    z_value = z_value_positiv(metric_name, my, sigma)
+  else:
+    z_value = z_value_negativ(metric_name, my, sigma)
+
+  return z_value
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Creating tables of each year
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+raw_data_file = pd.read_csv(file_path, sep=',')                                                                                                       #Retrieving file with raw data (separator CSV = comma)
+raw_data_file_copy = raw_data_file.copy()                                                                                                             #Creating a copy of the raw data to ensure that raw data will not get lost
+
+year_data_tabel = raw_data_file_copy[['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor']].copy()                                    #Creating a new table for calculating the metrics for each year.
+
+while year_of_data <= end_year:                                                                                                                       #Loop to iterate over all raw data files
+  print(f'\n-------------------- Processing year: {year_of_data} --------------------\n')
+
+  file_name = f'clean_data_table_{year_of_data}.csv'
+  file_path = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name}"
+
+  raw_data_file = pd.read_csv(file_path, sep=',')                                                                                                     #Retrieving file with raw data (separator CSV = comma)
+  raw_data_file_copy = raw_data_file.copy()                                                                                                           #Creating a copy of the raw data to ensure that raw data will not get lost
+  year_data_tabel = raw_data_file_copy[['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor']].copy()
+
+  all_used_raw_columns = []                                                                                                                           #List of all used raw data
+
+  print(f'\n-------------------- Processing data table: {file_name} --------------------\n')
+  print(f'-------------------- normalising procedure: {nomalising_procedure} --------------------\n')
+
+  for metric_name, info in metric_dictionary.items():                                                                                                 #Loop to iterate over all metrics in dictionary 'metric_dictionary' (metric_name=name of metric, info=inner dictionary of the specific metric)
+    print(f'-------------------- Processing metric: {metric_name} --------------------\n')
+
+    temporary_tabel = pd.DataFrame()                                                                                                                  #Empty table for the calculation
+
+    required_raw_data = info['raw_data']                                                                                                              #Variable which calls the names of the raw data columns in the metric_dictionary
+    temporary_tabel = raw_data_file_copy[required_raw_data].copy()                                                                                    #Creates a temporary table of the calculation and adds the raw data for the metric to the temporary table
+
+    temporary_tabel[f'raw_{metric_name}'] = metric_decision_calculation(metric_name=metric_name, dictionary_info=info, file_name=raw_data_file_copy)  #Calculates the metric and adds it to the temporary table
+
+    temporary_tabel[f'{metric_name}'] = normalisation_decision(temporary_tabel[f'raw_{metric_name}'], procedure=nomalising_procedure)                 #Calculates the normalising procedure and adds it to the temporary table
+
+    temporary_tabel[f'{metric_name}_z_Wert'] = calculate_z_value(temporary_tabel[metric_name])                                                        #Calculates the z-transformation and adds it to the temporary table
+
+    year_data_tabel = pd.concat([year_data_tabel, temporary_tabel], axis=1)                                                                           #Adds the results of the temporary table to the result table
+
+    all_used_raw_columns.extend(required_raw_data)                                                                                                    #Adds the used raw data of the metric to the list all_used_raw_columns
+
+    print(f'-------------------- Processing metric: {metric_name} was successfull --------------------\n')
+
+  file_name_result = f'metric_calculation_{year_of_data}_{nomalising_procedure}.csv'
+
+  #Storing the result file for documentation
+  file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_calculation_documentation/{nomalising_procedure}/{file_name_result}"
+  year_data_tabel.to_csv(file_path_result, index=False)
+
+  #Storing the prociding file for further calculations
+  file_path_result_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_further_calculation/{nomalising_procedure}/{file_name_result}'
+  year_data_tabel.drop(columns=all_used_raw_columns, errors='ignore').to_csv(file_path_result_further_calculation, index=False)
+
+  print(f'-------------------- Processing year: {year_of_data} was with normalising procedure: {nomalising_procedure} successfull \n File path: {file_path_result_further_calculation}--------------------\n')
+  year_of_data += 1
+
+print(f'-------------------- Processing succeccfull --------------------\n')
+print(f'-------------------- End of code --------------------\n')
