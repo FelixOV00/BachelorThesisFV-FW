@@ -1,0 +1,628 @@
+'''
+The subcode has following purpose:
+
+Calculation of the weight of each stock for every time during a rebalancing frequence, the calculation of the monthly portfolio return and the return of the portfolio over the rebalancing frequence.
+
+The code calculates the data for each portfolio constuction type and stored them seperately.
+'''
+
+#Code 6: Calculation of the monthly portfolio return and time series return of a single rebalancing frequency
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Portfolio functions
+#       a. Sector weighting function
+#       b. Stock weighting function (start weight)
+#       c. Start weighting function (start weight of a single stock)
+#       d. Start number of shares (for every new rebalancing frequency)
+#       e. Portion of a stock (this function depends on the month: if it's the first month of a rebalancing frequency)
+#       f. Stock weighting function (dynamic weight during a rebalancing frequency of a single stock)
+#       g. Current weight
+#       h. Monthly portfolio return
+# 4. Portfolio calculation (factor portfolios)
+# 5. Portfolio calculation (single metric portfolios)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2015                                                               #Start year
+end_year = 2024                                                                 #End year
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. Dictionary with all portfolio kinds:
+#Note: this dictionary is used to iterate over the different portfolio constructions:
+#   1. factor portfolios: kind (top and flop), and normalising procedures
+#   2. single metrics: kind (top and flop), single metric, and normalising procedures
+portfolio_construction_dictionary = {
+    'value': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'quality': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'combination': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'single_metric': {
+        'portfolio_kind': ['top', 'flop'],
+        'metric_name': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    }
+    }
+
+
+#3. Dummy lists of all portfolio construction variables
+portfolio_kind = ['top', 'flop']
+portfolio_factor = ['value', 'quality', 'combination']
+metric_name = ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+nomalising_procedure = ['nouse', 'IHS', 'YJT', 'win', 'tri']
+
+
+#4. Iteration lists (these lists are used to call the dictionary in the loops for the calculation of the portfolios)
+#4.A Factor list
+portfolio_factor_list = ['value', 'quality', 'combination']
+
+#4.B Single metric list
+portfolio_metric_list = ['single_metric']
+
+
+#5. File name and path for retrieving the files
+#5.A Factor portfolios
+file_name_factor_portfolio_construction = f'portfolio_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_factor_portfolio_construction = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_construction}'
+
+#5.B Single metric portfolios
+file_name_single_metric_portfolio_construction = f'potfolio_single_metric_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+file_path_single_metric_portfolio_construction = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/single_metric/{portfolio_kind}/{metric_name}/{nomalising_procedure}/{file_name_single_metric_portfolio_construction}'
+
+#5.C Stock price and return data
+file_name_stock_price_data = f'B_return_data_{year_of_data}.csv'
+file_path_stock_price_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data}'
+
+
+#6. File name of results and storage location
+#6.A Factor portfolios
+file_name_result_factor_portfoio = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+file_path_result_factor_portfoio_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+
+#6.B Single metric portfolios
+file_name_result_factor_portfoio = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_factor}/{portfolio_kind}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+file_path_result_factor_portfoio_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+
+#6.C Results of all years
+file_name_result_all_years = f'A_return_data_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_result_all_years = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_factor}/{portfolio_kind}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result_all_years}'
+
+
+#7. Result lists
+#Note: These lists store the yearly tables in a list to combine them at the end of the last for-loop
+result_list_all_years_factor = []
+result_list_all_years_single_metric = []
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Portfolio functions
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Sector weighting function
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the portfolio weight of a single sector. Each sector is equally weighted and the calculation follows the
+#method 1/n to equal weight all sectors.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_column = name of the column of the data table that contains the name of the corresponding sector of a stock
+
+#Output:
+# sector_weight = sector weight of a company
+
+def sector_weighting(portfolio_file_name, sector_column):
+  number_of_sectors = portfolio_file_name[sector_column].nunique()                                                                            #Calculation of the number of secotrs
+  sector_weight = 1 / number_of_sectors                                                                                                       #Calculation of the weight of each sector (equal weighted)
+  return sector_weight
+
+
+# b. Stock weighting function (start weight)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the start weight of a stock. The start weight is calculated as the equal weight of each stock within 
+#a single sector. Because all sectors contain three stocks the start weight of all stocks is one third.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_column = name of the column of the data table that contains the name of the corresponding sector of a stock
+
+#Output:
+# sector_weight = stock start weight of a stock (within its own sector)
+
+def stock_weighting_start(portfolio_file_name, sector_column):
+  number_of_stocks = portfolio_file_name.groupby(sector_column)[sector_column].transform('count')                                              #Calculation of the number of stocks in each sector
+  stock_weight = 1 / number_of_stocks                                                                                                          #Calculation of the weight of each stock (equal weighted)
+  return stock_weight
+
+
+# c. Start weighting function (start weight of a single stock)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the start weight of a stock as the product of the sector weight and start weight of a company in its 
+#sector. 
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_weight_column = name of the column of the data table that contains the result of the sector weight function
+# stock_weight_column = name of the column of the data table that contains the result of the stock start weighting function
+
+#Output:
+# start_weight = stock start weight of a company (within the whole portfolio)
+
+def start_weighting(portfolio_file_name, sector_weight_column, stock_weight_column):
+  start_weight = portfolio_file_name[sector_weight_column] * portfolio_file_name[stock_weight_column]                                          #Calculation of the start weight of a single stock as the product of a sector and stock weight
+  return start_weight
+
+
+# d. Start number of shares (for every new rebalancing frequency)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the number of shares of a stock which are necessary to capture the defined stock weight in the portfolio.
+#For this purpose this function first calculates the monetary proportion of a stock in a portfolio assuming a monetary value of 100 of the 
+#portfolio (i. e. if a stock has a weight of 5% its proportion to the portfolio is 5 monetary units). In the calculation of the portfolio return
+#it is assumed that the calculated number of shares is bought at the beginning of each rebalancing frequency and is held for the whole period.
+
+#Input:
+#Four arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# start_weight_column = name of the column of the data table that contains the result of the start weight function
+# start_stock_price_column = name of the column of the data table that contains the start price of each stock at the beginning of a 
+#                            rebalancing frequence (last price of June of year t)
+# start_value_portfolio = the assumed start value of a portfolio with 100 monetary units
+
+#Output:
+# number_of_shares = numbers of shares of a company (at the beginning of a rebalancing frequence)
+
+def numbers_of_shares(file_name_after_merge, start_weight_column, start_stock_price_column, start_value_portfolio=100):                        #The start value of a portfolio is equal to 100 monetary units
+  portion_of_portfolio = start_value_portfolio * file_name_after_merge[start_weight_column]                                                    #Calculation of the portion in a portfolio for every stock
+  number_of_shares = portion_of_portfolio / file_name_after_merge[start_stock_price_column]                                                    #Calculation of the number of shares as the quotient of the propotion of a stock in a portfolio and the stock price at the beginning of a rebalancing frequency (last price of June of year t)
+  return number_of_shares
+
+
+# e. Portioion of a stock (this function depends on the month: if it's the first month of a rebalancing frequence)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the monetary portion of a company based on the bought number of shares at the beginning of a 
+#rebalancing frequency and its current stock price.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# number_of_shares_column = name of the column of the data table that contains the result of the number of shares function
+# stock_price_column = name of the column of the data table that contains the current price of each stock
+
+#Output:
+# start_weight = stock start weight of a company (within the whole portfolio)
+
+def stock_portion(file_name_after_merge, number_of_shares_column, stock_price_column):
+  stock_portion = file_name_after_merge[number_of_shares_column] * file_name_after_merge[stock_price_column]                                   #Calculates the portion of a stock (as the product of number of shares and the stock price at the beginning of a rebalancing frequency)
+  return stock_portion
+
+
+# f. Stock weighting function (dynamic weight during a rebalancing frequence of a single stock)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the current stock weight of each stock on the portfolio at the end of a month. It is the quotient of
+#the stock portion divided by the sum of all stock portions.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# stock_portion_column = name of the column of the data table that contains the result of the stock portion function
+# monthly_sum_stock_portion_column = name of the column of the data table that contains the sum of all stock portions
+
+#Output:
+# dynamic_weight = current stock weight of each stock on the portfolio at the end of a month
+
+def dynamic_stock_weighting(file_name_after_merge, stock_portion_column, monthly_sum_stock_portion_column):
+  dynamic_weight = file_name_after_merge[stock_portion_column] / file_name_after_merge[monthly_sum_stock_portion_column]                       #Calculates the dynamic weight of a stock due to its price fluctuation during a rebalancing period as the quotient of the stock portion and the sum of all stock portions of a single month (Note: In the first month, the sum of all stock portions has to be equal to 100)
+  return dynamic_weight
+
+
+# g. Current weight
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the current stock weight of each stock on the portfolio at the beginning of a month. This function
+#copies the dynamic weight (i. e. current weight at the end of the prior month) into a new column as the current weight at the beginning
+#of a month. In the case that the dynamic weight is not calculated for a month (i. e. the first month of every rebalancing frequency) the start
+#weight of the stock is used.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# instrument_column = name of the column of the data table that contains the name of the instrument (LSEG ticker)
+# dynamic_weight_column = name of the column of the data table that contains the result of the dynamic weight function
+# start_weight_column = name of the column of the data table that contains the result of the start weight function
+
+#Output:
+# current_weight = current stock weight of each stock on the portfolio at the beginning of a month
+
+def current_portfolio_weight(file_name_after_merge, instrument_column, dynamic_weight_column, start_weight_column):
+    previous_month_weight = file_name_after_merge.groupby(instrument_column)[dynamic_weight_column].shift(1)                                    #Retrieves the dynamic weight of the stock of the previous month
+    current_weight = previous_month_weight.fillna(file_name_after_merge[start_weight_column])                                                   #If the dynamic weight column is empty, then the current weight is the start weight. Otherwise, it is the dynamic weight of the previous month.
+    return current_weight
+
+
+# h. Monthly portfolio return
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the monthly portfolio returns as the sum of the weighted monthly portfolio retuns of all inculded 
+#stocks in the specific portfolio.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# return_column = name of the column of the data table that contains the monthly stock return
+# current_weight_column = name of the column of the data table that contains the result of the current weight function
+
+#Output:
+# monthly_portfolio_return = monthly portfolio return
+
+def portfolio_return_monthly(file_name_after_merge, return_column, current_weight_column):
+  weighted_return = file_name_after_merge[return_column] * file_name_after_merge[current_weight_column]                                         #Calculation of the weighted return of each stock
+  monthly_portfolio_return = weighted_return.groupby([file_name_after_merge['Year'], file_name_after_merge['Month']]).transform('sum')          #Calculation of the sum of all weighted returns of a single month
+  return monthly_portfolio_return
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Portfolio calculation (facor portfolios)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\nStart: processing factor portfolios\n\n\n\n')
+
+#First loop takes all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+  print(f'\n\n-------------------- Portfolio factor: {portfolio_factor} --------------------\n')
+  year_of_data = start_year
+
+  #Second loop takes all portfolio kinds (top and flop)
+  for portfolio_kind in portfolio_construction_dictionary[portfolio_factor]['portfolio_kind']:
+    print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+    year_of_data = start_year
+
+    #Third loop takes all normalising procedures
+    for nomalising_procedure in portfolio_construction_dictionary[portfolio_factor]['nomalising_procedure']:
+      print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+      year_of_data = start_year
+
+      #Fourth loop calculates the portfolio return of a certain portfolio factor with a specific portfolio kind, and normalising procedure for each year
+      while year_of_data <= end_year:
+        print(f'-------------------- Processing year: {year_of_data} | {portfolio_factor} | {portfolio_kind} | {nomalising_procedure} --------------------')
+
+        #1. Setting of the necessary data tables
+        file_name_factor_portfolio_construction = f'portfolio_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+        file_path_factor_portfolio_construction = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_construction}'
+
+        file_name_stock_price_data = f'B_return_data_{year_of_data}.csv'
+        file_path_stock_price_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data}'
+
+
+        #2. Retrieving the data tables
+        #2.A Portfolio construction
+        portfolio_construction = pd.read_csv(file_path_factor_portfolio_construction, sep=',')
+        portfolio_construction_copy = portfolio_construction.copy()
+
+        #2.B Stock price and return data
+        stock_price_data_file = pd.read_csv(file_path_stock_price_data, sep=',')
+        stock_price_data_file_copy = stock_price_data_file.copy()
+
+
+        #3. Portfolio calculation
+        #3.A Calculation of the sector weight
+        #Note: due to the reason we only use nine of the eleven GICS-sectors the result should be in all cells: 1/9
+        portfolio_construction_copy['sector_weight'] = sector_weighting(portfolio_file_name=portfolio_construction_copy, sector_column='GICS_Sektor')
+
+        #3.B Calculation of the stock weight
+        #Note: in this calculation the stocks in each sector are equally weighted, thus the sum of the stock weight in each sector is equal to 1/9 of the whole portfolio
+        portfolio_construction_copy['stock_weight'] = stock_weighting_start(portfolio_file_name=portfolio_construction_copy, sector_column='GICS_Sektor')
+
+        #3.C Calculation of the start weight (the start weight is the weight of a single stock in comparison to the whole portfolio)
+        #Note: all stocks in a sector should have the same start weight
+        portfolio_construction_copy['start_weight'] = start_weighting(portfolio_file_name=portfolio_construction_copy, sector_weight_column='sector_weight', stock_weight_column='stock_weight')
+
+
+        #3.D Merging of the tables 'portfolio construction' and 'stock price and return data'
+        portfolio_table = pd.merge(portfolio_construction_copy, stock_price_data_file_copy, how='left', on=['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor'])
+
+
+        #3.E Creating of a column with the start price of each stock in the portfolio
+        #Note: every rebalancing frequency starts with the month 6 (the last month of the previous rebalancing frequency)
+        start_price_column = portfolio_table[(portfolio_table['Month'] == 6) & (portfolio_table['Year'] == year_of_data)][['Instrument', 'Kurs']].rename(columns={'Kurs': 'start_price'}).drop_duplicates(subset=['Instrument'])
+        portfolio_table = pd.merge(portfolio_table, start_price_column, on='Instrument', how='left')
+
+        #3.F Calculation of the number of shares
+        #Note: to calculate the number of shares for every stock the portion of a stock is calculated on the basis of a start value of the portfolio of 100 monetary units
+        portfolio_table['Number_of_shares'] = numbers_of_shares(file_name_after_merge=portfolio_table, start_weight_column='start_weight', start_stock_price_column='start_price', start_value_portfolio=100)
+
+        #3.G Calculation of the stock portion
+        portfolio_table['stock_portion'] = stock_portion(file_name_after_merge=portfolio_table, number_of_shares_column='Number_of_shares', stock_price_column='Kurs')
+
+        #3.H Creating a column with the sum of all stock portions for each month
+        monthly_sum_stock_portion = portfolio_table.groupby(['Year', 'Month'])['stock_portion'].transform('sum')
+        portfolio_table['monthly_sum_stock_portion'] = monthly_sum_stock_portion
+
+        #3.I Calculation of the dynamic weight of a stock during a rebalancing frequency
+        #Note: the weight of a stock fluctuates during a rebalancing frequence because of the change of their prices
+        #Note: the dynamic weight of a stock in the first month should be equal to its start weight
+        portfolio_table['dynamic_weight'] = dynamic_stock_weighting(file_name_after_merge=portfolio_table, stock_portion_column='stock_portion', monthly_sum_stock_portion_column='monthly_sum_stock_portion')
+
+        #3.J Setting the current stock weight
+        #Note: the current stock weight is the weight of the stock at the end of the previous month
+        #3.J.1 Calculation of the current stock weight
+        portfolio_table['current_weight'] = current_portfolio_weight(file_name_after_merge=portfolio_table, instrument_column='Instrument', dynamic_weight_column='dynamic_weight', start_weight_column='start_weight')
+
+        ##3.J.2 Correction of the current stock weight
+        #Note: in the case that a stock leaves the index there will be no stock that replaces that stock. This would lead to one month of not 100% investment quote.
+        #To correct that and hold on an assumed 100% investment quote: the current stock weights are summed up and all current weigths will be divided by that sum so that the current weight will be 100% in sum again.
+        #To do so, the table is grouped by month and year.
+        monthly_weight_sum = portfolio_table.groupby(['Year', 'Month'])['current_weight'].transform('sum')
+        portfolio_table['current_weight'] = portfolio_table['current_weight'] / monthly_weight_sum
+
+        #3.K Calculation of the monthly portfolio return
+        #Note: The monthly portfolio return is the sum of the weighted stock returns of the portfolio
+        portfolio_table['monthly_portfolio_return'] = portfolio_return_monthly(file_name_after_merge=portfolio_table, return_column='Return_monthly', current_weight_column='current_weight')
+
+        #3.L Calculation of the time series return of the portfolio
+        portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year', 'Month'])
+        portfolio_table['return_factor'] = portfolio_table['monthly_portfolio_return'] + 1
+        temporary_table_time_series = portfolio_table[['Year', 'Month', 'return_factor']].drop_duplicates(subset=['Year', 'Month']).copy()
+        temporary_table_time_series = temporary_table_time_series.sort_values(by=['Year', 'Month'])
+        temporary_table_time_series['time_series_portfolio_return'] = temporary_table_time_series['return_factor'].cumprod() - 1
+        portfolio_table = pd.merge(
+            portfolio_table,
+            temporary_table_time_series[['Year', 'Month', 'time_series_portfolio_return']],
+            on=['Year', 'Month'],
+            how='left'
+        )
+
+
+        #4. Reorganising the order of the columns
+        columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{portfolio_factor}_factor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+        portfolio_table = portfolio_table[columns_order_result_table]
+
+
+        #5.Sorting of the result table
+        portfolio_table = portfolio_table.sort_values(by=['Year', 'Month', 'Instrument'])
+
+
+        #6. Storage of yearly tables
+        file_name_result_factor_portfoio = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+
+        #6.A ducumentation and adding to the list for the overall result calculation
+        file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+        portfolio_table.to_csv(file_path_result_factor_portfoio_documentation, index=False)
+        result_list_all_years_factor.append(portfolio_table)
+
+        #6.B Storage yearly tables for further calculation
+        #6.B.1 Creating a copy of the portfolio table
+        portfolio_table_copy = portfolio_table.copy()
+
+        #6.B.2 Reorganising the columns
+        columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return']
+        portfolio_table_copy = portfolio_table[columns_further_calculation]
+
+        #6.B.3 Shortening of the table so every month is a single row
+        portfolio_table_copy = portfolio_table_copy.drop_duplicates(subset=['Year', 'Month'])
+
+        #6.B.4 Sorting the table for year and month
+        portfolio_table_copy = portfolio_table_copy.sort_values(by=['Year', 'Month'])
+
+        #6.B.C Storage of the calculation table
+        file_path_result_factor_portfoio_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+        portfolio_table_copy.to_csv(file_path_result_factor_portfoio_further_calculation, index=False)
+
+        print(f'-------------------- Table is saved as {file_name_result_factor_portfoio} on Google Drive. \n-------------------- Path: {file_path_result_factor_portfoio_documentation} --------------------')
+
+        print(f'-------------------- Processing year: {year_of_data} was successful --------------------\n')
+
+
+        #7. Updating year
+        year_of_data += 1
+
+      print(f'\n-------------------- Processing nomalising procedure: {nomalising_procedure} was successful --------------------\n\n')
+
+    print(f'-------------------- Processing portfolio construction: {portfolio_kind} was successful --------------------\n')
+
+  print(f'\n\n-------------------- Processing portfolio factor: {portfolio_factor} was successful --------------------\n')
+
+print(f'\n\n\n\nEnd: processing factor portfolios\n\n\n\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Portfolio calculation (single metric portfolios)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n\n\nStart: processing single metric portfolios\n\n\n\n')
+
+#First loop takes the key of the single metrics from the portfolio construction dictionary
+for single_metric in portfolio_metric_list:
+
+  #Second loop takes all single metrics
+  for metric_name in portfolio_construction_dictionary[single_metric]['metric_name']:
+    print(f'\n\n-------------------- Portfolio metric: {metric_name} --------------------\n')
+    year_of_data = start_year
+
+    #Third loop takes all portfolio kinds (top and flop)
+    for portfolio_kind in portfolio_construction_dictionary[single_metric]['portfolio_kind']:
+      print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+      year_of_data = start_year
+
+      #Fourth loop takes all normalising procedures
+      for nomalising_procedure in portfolio_construction_dictionary[single_metric]['nomalising_procedure']:
+        print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+        year_of_data = start_year
+
+        #Fifth loop calculates the portfolio return of a certain portfolio factor with a specific portfolio kind, and normalising procedure for each year
+        while year_of_data <= end_year:
+          print(f'-------------------- Processing year: {year_of_data} | {metric_name} | {portfolio_kind} | {nomalising_procedure} --------------------')
+
+          #1. Setting of the necessary data tables
+          file_name_single_metric_portfolio_construction = f'potfolio_single_metric_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+          file_path_single_metric_portfolio_construction = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/single_metric/{portfolio_kind}/{metric_name}/{nomalising_procedure}/{file_name_single_metric_portfolio_construction}'
+
+          file_name_stock_price_data = f'B_return_data_{year_of_data}.csv'
+          file_path_stock_price_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data}'
+
+
+          #2. Retrieving the data tables
+          #2.A Portfolio construction
+          portfolio_construction = pd.read_csv(file_path_single_metric_portfolio_construction, sep=',')
+          portfolio_construction_copy = portfolio_construction.copy()
+
+          #2.B Stock price and return data
+          stock_price_data_file = pd.read_csv(file_path_stock_price_data, sep=',')
+          stock_price_data_file_copy = stock_price_data_file.copy()
+
+
+          #3. Portfolio calculation
+          #3.A Calculation of the sector weight
+          #Note: due to the reason we only use nine of the eleven GICS-sectors the result should be in all cells: 1/9
+          portfolio_construction_copy['sector_weight'] = sector_weighting(portfolio_file_name=portfolio_construction_copy, sector_column='GICS_Sektor')
+
+          #3.B Calculation of the stock weight
+          #Note: in this calculation the stocks in each sector are equally weighted, thus the sum of the stock weight in each sector is equal to 1/9 of the whole portfolio
+          portfolio_construction_copy['stock_weight'] = stock_weighting_start(portfolio_file_name=portfolio_construction_copy, sector_column='GICS_Sektor')
+
+          #3.C Calculation of the start weight (the start weight is the weight of a single stock in comparison to the whole portfolio)
+          #Note: all stocks in a sector should have the same start weight
+          portfolio_construction_copy['start_weight'] = start_weighting(portfolio_file_name=portfolio_construction_copy, sector_weight_column='sector_weight', stock_weight_column='stock_weight')
+
+
+          #3.D Merging of the tables 'portfolio construction' and 'stock price and return data'
+          portfolio_table = pd.merge(portfolio_construction_copy, stock_price_data_file_copy, how='left', on=['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor'])
+
+
+          #3.E Creating of a column with the start price of each stock in the portfolio
+          #Note: every rebalancing frequency starts with the month 6 (the last month of the previous rebalancing frequency)
+          start_price_column = portfolio_table[(portfolio_table['Month'] == 6) & (portfolio_table['Year'] == year_of_data)][['Instrument', 'Kurs']].rename(columns={'Kurs': 'start_price'}).drop_duplicates(subset=['Instrument'])
+          portfolio_table = pd.merge(portfolio_table, start_price_column, on='Instrument', how='left')
+
+          #3.F Calculation of the number of shares
+          #Note: to calculate the number of shares for every stock the portion of a stock is calculated on the basis of a start value of the portfolio of 100 monetary units
+          portfolio_table['Number_of_shares'] = numbers_of_shares(file_name_after_merge=portfolio_table, start_weight_column='start_weight', start_stock_price_column='start_price', start_value_portfolio=100)
+
+          #3.G Calculation of the stock portion
+          portfolio_table['stock_portion'] = stock_portion(file_name_after_merge=portfolio_table, number_of_shares_column='Number_of_shares', stock_price_column='Kurs')
+
+          #3.H Creating a column with the sum of all stock portions for each month
+          monthly_sum_stock_portion = portfolio_table.groupby(['Year', 'Month'])['stock_portion'].transform('sum')
+          portfolio_table['monthly_sum_stock_portion'] = monthly_sum_stock_portion
+
+          #3.I Calculation of the dynamic weight of a stock during a rebalancing frequency
+          #Note: the weight of a stock fluctuates during a rebalancing frequency because of the change of their prices
+          #Note: the dynamic weight of a stock in the first month should be equal to its start weight
+          portfolio_table['dynamic_weight'] = dynamic_stock_weighting(file_name_after_merge=portfolio_table, stock_portion_column='stock_portion', monthly_sum_stock_portion_column='monthly_sum_stock_portion')
+
+          #3.J Setting the current stock weight
+          #Note: the current stock weight is the weight of the stock at the end of the previous month
+          #3.J.1 Calculation of the current stock weight
+          portfolio_table['current_weight'] = current_portfolio_weight(file_name_after_merge=portfolio_table, instrument_column='Instrument', dynamic_weight_column='dynamic_weight', start_weight_column='start_weight')
+
+          #3.J.2 Correction of the current stock weight
+          #Note: in the case that a stock leaves the index there will be no stock that replaces that stock. This would lead to one month of not 100% investment quote.
+          #To correct that and hold on an assumed 100% investment quote: the current stock weights are summed up and all current weigths will be divided by that sum so that the current weight will be 100% in sum again.
+          #To do so, the table is grouped by month and year.
+          monthly_weight_sum = portfolio_table.groupby(['Year', 'Month'])['current_weight'].transform('sum')
+          portfolio_table['current_weight'] = portfolio_table['current_weight'] / monthly_weight_sum
+
+          #3.K Calculation of the monthly portfolio return
+          #Note: the monthly portfolio return is the sum of the weighted stock returns of the portfolio
+          portfolio_table['monthly_portfolio_return'] = portfolio_return_monthly(file_name_after_merge=portfolio_table, return_column='Return_monthly', current_weight_column='current_weight')
+
+          #3.L Calculation of the time series return of the portfolio
+          portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year', 'Month'])
+          portfolio_table['return_factor'] = portfolio_table['monthly_portfolio_return'] + 1
+          temporary_table_time_series = portfolio_table[['Year', 'Month', 'return_factor']].drop_duplicates(subset=['Year', 'Month']).copy()
+          temporary_table_time_series = temporary_table_time_series.sort_values(by=['Year', 'Month'])
+          temporary_table_time_series['time_series_portfolio_return'] = temporary_table_time_series['return_factor'].cumprod() - 1
+          portfolio_table = pd.merge(
+              portfolio_table,
+              temporary_table_time_series[['Year', 'Month', 'time_series_portfolio_return']],
+              on=['Year', 'Month'],
+              how='left'
+          )
+
+
+          #4. Reorganising the order of the columns
+          columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{metric_name}', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+          portfolio_table = portfolio_table[columns_order_result_table]
+
+
+          #5.Sorting of the result table
+          portfolio_table = portfolio_table.sort_values(by=['Year', 'Month', 'Instrument'])
+
+
+          #6. Storage of yearly tables
+          file_name_result_factor_portfoio = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+
+          #6.A ducumentation and adding to the list for the overall result calculation
+          file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+          portfolio_table.to_csv(file_path_result_factor_portfoio_documentation, index=False)
+          result_list_all_years_single_metric.append(portfolio_table)
+
+          #6.B Storage yearly tables for further calculation
+          #6.B.1 Creating a copy of the portfolio table
+          portfolio_table_copy = portfolio_table.copy()
+
+          #6.B.2 Reorganising the columns
+          columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return']
+          portfolio_table_copy = portfolio_table[columns_further_calculation]
+
+          #6.B.3 Shortening of the table so every month is a single row
+          portfolio_table_copy = portfolio_table_copy.drop_duplicates(subset=['Year', 'Month'])
+
+          #6.B.4 Sorting the table for year and month
+          portfolio_table_copy = portfolio_table_copy.sort_values(by=['Year', 'Month'])
+
+          #6.B.C Storage of the calculation table
+          file_path_result_factor_portfoio_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+          portfolio_table_copy.to_csv(file_path_result_factor_portfoio_further_calculation, index=False)
+
+
+          print(f'-------------------- Table is saved as {file_name_result_factor_portfoio} on Google Drive. \n-------------------- Path: {file_path_result_factor_portfoio_documentation} --------------------')
+
+          print(f'-------------------- Processing year: {year_of_data} was successful --------------------\n')
+
+          #7. Updating year
+          year_of_data += 1
+
+        print(f'\n-------------------- Processing nomalising procedure: {nomalising_procedure} was successful --------------------\n\n')
+
+      print(f'-------------------- Processing portfolio construction: {portfolio_kind} was successful --------------------\n')
+
+    print(f'\n\n-------------------- Processing portfolio metric: {metric_name} was successful --------------------\n')
+
+  print(f'\n\n-------------------- Processing all metrics was successful --------------------\n')
+
+print(f'\n\n\n\nEnd: processing single metric portfolios\n\n\n\n')
+
+print(f'\n\n\n\nEnd of Code\n')
