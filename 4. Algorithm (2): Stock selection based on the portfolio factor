@@ -1,0 +1,406 @@
+'''
+The purpose of the code is as follows:
+
+Based on the processing tables from the first algorithm, this code is intended to perform the following tasks:
+  1. Determination of the value, quality, and combination factors
+  2. Creation of 3 tables, one for each portfolio construction (value, quality, and combination): Sorting the tables by GRIC sector and the corresponding factor (in descending order)
+  3. Creation of 3 tables, each for a different portfolio construction (Value, Quality, and Combination): Selection of the three stocks with the highest factor values in each case
+
+Beside these constructions the code performes the same tasks for each metric of the portfolio modell so it can be possible to calculate the explaniation of each metric on the return for a certain factor.
+'''
+
+#Code 4: Creates the portfolios based on the three best (worst) companies of each included sector on the basis of their value- and quality-factor
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Factor calculation
+#     a. Factor definition
+#     b. Column dictionary for z-values data
+#     c. Creating content list of all necessary data
+#     d. Algorithm for decision of the underlying factor
+#     e. Algorithm for the portfolio kind (top or flop)
+# 4. Portfolio creation loop
+# 5. Portfolio creation: single metric portfolios
+#     a. Setting parameter (setting of certain parameters back to their original values)
+#     b. Portfolio creation loop for single metric portfolio
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Setting observation period
+start_year = 2015                                                               #Start year
+end_year = 2025                                                                 #End year
+
+
+#Setting procedure for normalising metric
+nomalising_procedure = 'tri'                                                  #Parameter of determination for the normalising procedure: 'nouse' = no normalising | 'IHS' = Inverse Hyperbolic Sine function | 'YJT' = Yeo Johnson Transformation | 'win' = Winsorizing | 'tri' = Trimming
+#Procedure names:
+# No normalising = 'nouse'
+# Inverse Hyperbolic Sine function = 'IHS'
+# Yeo Johnson Transformation = 'YJT'
+# Winsorizing = 'win'
+# Trimming = 'tri'
+
+
+#Portfolio setting
+#Portfolio kind
+portfolio_kind_tof = 'flop'                                                      #Controls the kind of the portfolio
+#portfolio kinds:
+# Top-Portfolio: 'top'                                                          #Picks the three best stocks of each sector based on their value-, quality- or combination-factor
+# Flop-Portfolio: 'flop'                                                        #Picks the three worst stocks of each sector based on their value-, quality- or combination-factor
+
+#Portfolio factor
+portfolio_factor = 'quality'                                                #Controls the factor of the portfolio
+#Portfolio kinds:
+# 'combination'
+# 'value'
+# 'quality'
+
+
+#File name and path for retrieving the files
+year_of_data = start_year
+file_name = f'metric_calculation_{year_of_data}_{nomalising_procedure}.csv'
+file_path = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_further_calculation/{nomalising_procedure}/{file_name}"
+
+#File name of results and storage location
+file_name_result = f'metric_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind_tof}_{portfolio_factor}.csv'
+file_path_result_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/metric_calculation_documentation/{file_name_result}'
+file_path_result_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/metric_further_calculation/{file_name_result}'
+
+
+#List of basic columns (columns that are necessary for the identification of a company)
+basic_columns = ['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor']
+
+
+#Dummy retrieving of DataFrame
+calculation_data_file = pd.read_csv(file_path, sep=',')
+
+
+#Placement of result lists
+result_list_all_necessary_z_value_columns = []                                  #List of all necessary z-value columns
+result_list_top_portfolios = []                                                 #List of top portfolios for each year of raw data
+result_list_flop_portfolios = []                                                #List of flop portfolios for each year of raw data
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Factor portfolio definitions
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Factor definition
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Value factor
+#Description: Calculation of the value factor. The value factor is defined as the sum of the z-values of the four value metrics (calculated)
+#in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+
+#Input:
+#Four arguments are necessary:
+# z_value_earningsyield = z-value of the earnings yield metric
+# z_value_booktoprice = z-value of the book-to-price metric
+# z_value_cashflowtoprice = z-value of the cashflow-to-price metric
+# z_value_ebitda_to_ev = z-value of the EBITDA-to-Enterprise value metric
+
+#Output:
+# value_factor = value factor of the company
+
+def value(z_value_earningsyield, z_value_booktoprice, z_value_cashflowtoprice, z_value_ebitda_to_ev):
+  value_factor = z_value_earningsyield + z_value_booktoprice + z_value_cashflowtoprice + z_value_ebitda_to_ev
+  return value_factor
+
+
+#Quality factor
+#Description: Calculation of the quality factor. The quality factor is defined as the sum of the z-values of the four quality metrics (calculated)
+#in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+
+#Input:
+#Four arguments are necessary:
+# z_value_accurals = z-value of the accruals metric
+# z_value_leverage = z-value of the leverage metric
+# z_value_return_on_assets = z-value of the return on assets metric
+# z_value_delta_gross_profit_margin = z-value of the delta gross profit margin metric
+
+#Output:
+# quality_factor = quality factor of the company
+
+def quality(z_value_accurals, z_value_leverage, z_value_return_on_assets, z_value_delta_gross_profit_margin):
+  quality_factor = z_value_accurals + z_value_leverage + z_value_return_on_assets + z_value_delta_gross_profit_margin
+  return quality_factor
+
+
+#Combination factor
+#Description: Calculation of the combination factor. The combination factor is defined as the sum of the z-values of the four quality and value
+#metrics (calculated) in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+
+#Input:
+#Eight arguments are necessary:
+# z_value_earningsyield = z-value of the earnings yield metric
+# z_value_booktoprice = z-value of the book-to-price metric
+# z_value_cashflowtoprice = z-value of the cashflow-to-price metric
+# z_value_ebitda_to_ev = z-value of the EBITDA-to-Enterprise value metric
+# z_value_accurals = z-value of the accruals metric
+# z_value_leverage = z-value of the leverage metric
+# z_value_return_on_assets = z-value of the return on assets metric
+# z_value_delta_gross_profit_margin = z-value of the delta gross profit margin metric
+
+#Output:
+# combination_factor = combination factor of the company
+
+def combination(z_value_earningsyield, z_value_booktoprice, z_value_cashflowtoprice, z_value_ebitda_to_ev, z_value_accurals, z_value_leverage, z_value_return_on_assets, z_value_delta_gross_profit_margin):
+  combination_factor = z_value_earningsyield + z_value_booktoprice + z_value_cashflowtoprice + z_value_ebitda_to_ev + z_value_accurals + z_value_leverage + z_value_return_on_assets + z_value_delta_gross_profit_margin
+  return combination_factor
+
+
+# b. Column dictionary for z-values data
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Notes: Dictionary for the names of the columns to ensure that the data of the right column is used.
+
+z_value_dictionary = {
+    'value': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert'],
+    'quality': ['Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+    'combination': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert']
+}
+
+
+# c. Creating content list of all necessary data
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+column_names_z_value = []                                                                                                               #Result list for the necessary columns of the chosen factor (quality, value or combination)
+
+if portfolio_factor == 'value':                                                                                                         #The if statement controls for the chosen value factor and the key of the 'z_value_dictionary' which is called for the necessary columns
+ for column_name in z_value_dictionary['value']:                                                                                        #Calls all single column names of the factor in the 'z_value_dictionary'
+  column_names_z_value.append(column_name)                                                                                              #Adds all called columns to the list of the necessary columns 'column_names_z_value'
+
+elif portfolio_factor == 'quality':                                                                                                     #Repeating the same logic for the quality factor
+  for column_name in z_value_dictionary['quality']:
+    column_names_z_value.append(column_name)
+
+elif portfolio_factor == 'combination':                                                                                                 #Repeating the same logic for the combination factor
+  for column_name in z_value_dictionary['combination']:
+    column_names_z_value.append(column_name)
+
+else:
+  raise ValueError(f'ERROR: Invalid factor: {portfolio_factor}. The factor is not defined. Please check the parameter section.')        #Error term that stops the code if a factor is chosen that does not exist in this code
+
+result_list_all_necessary_z_value_columns = basic_columns + column_names_z_value                                                        #Defines the list 'result_list_all_necessary_z_value_columns' as the sum of the lists 'basic_columns' (a list in the parameter section that possesses basic company information) and 'column_names_z_value'
+
+number_of_result_list_all_necessary_z_value_columns = len(result_list_all_necessary_z_value_columns)                                    #Calculates the length of the list 'result_list_all_necessary_z_value_columns'
+
+print(f'The following {number_of_result_list_all_necessary_z_value_columns} columns of companie balancshet and income statement data are necessary for the portfoliomodel:\n')
+print(f'{result_list_all_necessary_z_value_columns}\n\n')
+
+
+# d. Algorithm for decision of the underlying factor
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function controls the call of the defined functions for the calculation of the three factors. It is controlled by the
+#setting of the variable portfolio_factor in the settings section of this code.
+
+#Input:
+#Three arguments are necessary:
+# file_name = the name of the variable that contains the data table with the z-values
+# dictionary_name = the dictionary that contains the names of the factors and the names of the underlying z-values
+# factor_name = the name of the factor that is used to calculate (set in the parameter settings of this code)
+
+#Output:
+# factor = factor value of the company
+
+def factor_decision(file_name, dictionary_name, factor_name=portfolio_factor):
+  if factor_name == 'value':
+    required_columns = dictionary_name['value']                                                                                                                                     #Calls the columns from the dictionary that are necessary for the calculation of the specific factor
+
+    z_value_ey = file_name[required_columns[0]]                                                                                                                                     #Creating a variable of all necessary columns in the calculation
+    z_value_bp = file_name[required_columns[1]]
+    z_value_cp = file_name[required_columns[2]]
+    z_value_ebitdatoev = file_name[required_columns[3]]
+
+    factor = value(z_value_earningsyield=z_value_ey, z_value_booktoprice=z_value_bp, z_value_cashflowtoprice=z_value_cp, z_value_ebitda_to_ev=z_value_ebitdatoev)                   #Link between the created variables of the necessary columns for the calculation and the defined arguments of the function to calculate the factor
+
+  elif factor_name == 'quality':                                                                                                                                                    #The following rows of code repeat the same logic of the other two factors
+    required_columns = dictionary_name['quality']
+
+    z_value_acc = file_name[required_columns[0]]
+    z_value_lev = file_name[required_columns[1]]
+    z_value_roa = file_name[required_columns[2]]
+    z_value_dgpm = file_name[required_columns[3]]
+
+    factor = quality(z_value_accurals=z_value_acc, z_value_leverage=z_value_lev, z_value_return_on_assets=z_value_roa, z_value_delta_gross_profit_margin=z_value_dgpm)
+
+  elif factor_name == 'combination':
+    required_columns = dictionary_name['combination']
+
+    z_value_ey = file_name[required_columns[0]]
+    z_value_bp = file_name[required_columns[1]]
+    z_value_cp = file_name[required_columns[2]]
+    z_value_ebitdatoev = file_name[required_columns[3]]
+    z_value_acc = file_name[required_columns[4]]
+    z_value_lev = file_name[required_columns[5]]
+    z_value_roa = file_name[required_columns[6]]
+    z_value_dgpm = file_name[required_columns[7]]
+
+    factor = combination(z_value_earningsyield=z_value_ey, z_value_booktoprice=z_value_bp, z_value_cashflowtoprice=z_value_cp, z_value_ebitda_to_ev=z_value_ebitdatoev, z_value_accurals=z_value_acc, z_value_leverage=z_value_lev, z_value_return_on_assets=z_value_roa, z_value_delta_gross_profit_margin=z_value_dgpm)
+
+  else:
+    raise ValueError(f'ERROR: Invalid factor: {factor_name}. The factor is not defined. Please check the parameter section.')                                                       #Error term that stops the code if a factor is chosen that does not exist in this code
+
+  return factor
+
+
+# e. Algorithm for the portfolio kind (top or flop)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function controls the creation of the specific portfolio. It is controlled by the setting of the variables portfolio_factor
+#and portfolio_kind_tof in the settings section of this code. Based on the variable portfolio_kind_tof this function picks the top three (Top portfolio)
+#or the worst three (Flop portfolio) stocks of the included sectors for a specific factor portfolio (value, quality, combination and for all single metrics).
+
+#Input:
+#Three arguments are necessary:
+# data_file = the name of the variable that contains the data table with the z-values
+# factor_name = the name of the factor that is used to calculate (set in the parameter settings of this code)
+# portfolio_name = the name of the portfolio kind (top or flop) that is used to calculate (set in the parameter settings of this code)
+
+#Output:
+# data_file.sort_values = the top or worst three stocks of the included sectors based on the chosen portfolio kind
+
+
+def portfolio_decision(data_file, factor_name=portfolio_factor, portfolio_kind=portfolio_kind_tof):
+  factor_score = f'{factor_name}_factor'                                                                                                                                            #Variable of the column name in the result table of the calculated factor (e.g. 'quality_factor')
+  if portfolio_kind == 'top':                                                                                                                                                       #Test if the top portfolio shall be calculated
+    return data_file.sort_values(by=f'{factor_score}', ascending=False).groupby('GICS_Sektor').head(3)                                                                              #If the top portfolio shall be calculated, the row takes the column with the calculated factor, groups this column in the GICS sector, organises the values from the biggest to smallest and takes the first three stocks out of the list for each sector
+
+  elif portfolio_kind == 'flop':                                                                                                                                                    #Repeats the same logic for the flop portfolio
+    return data_file.sort_values(by=f'{factor_score}', ascending=True).groupby('GICS_Sektor').head(3)
+
+  else:
+    raise ValueError(f'ERROR: Invalid portfolio kind: {portfolio_kind}. The portfolio kind is not defined. Please check the parameter section.')                                    #Error term that stops the code if a factor is chosen that does not exist in this code
+
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Portfolio creation: factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+while year_of_data <= end_year:
+  print(f'\n\n-------------------- Processing year: {year_of_data} --------------------\n')
+  print(f'-------------------- Normalising procedure: {nomalising_procedure} --------------------\n')
+  print(f'-------------------- Portfolio factor: {portfolio_factor} --------------------\n')
+
+
+  #Retrieving the table for the calculation (result table of the first algorithm)
+  file_name = f'metric_calculation_{year_of_data}_{nomalising_procedure}.csv'
+  file_path = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_further_calculation/{nomalising_procedure}/{file_name}"
+
+  calculation_data_file = pd.read_csv(file_path, sep=',')
+
+  factor_data_file = calculation_data_file[result_list_all_necessary_z_value_columns].copy()
+
+
+  #Calculation of the underlying factor
+  factor_data_file[f'{portfolio_factor}_factor'] = factor_decision(file_name= factor_data_file, dictionary_name=z_value_dictionary, factor_name=portfolio_factor)
+
+  #storing the table as documentation
+  file_name_result = f'portfolio_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind_tof}_{portfolio_factor}.csv'
+  file_path_result_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/{portfolio_kind_tof}/metric_calculation_documentation/{nomalising_procedure}/{file_name_result}'
+
+  factor_data_file.to_csv(file_path_result_documentation, index=False)
+
+
+  print(f'-------------------- factor_data_file has been stored as {file_name_result} on GoogleDrive. Path: {file_path_result_documentation} --------------------')
+  print(f'\n -------------------- Start processing the portfolio for year {year_of_data} --------------------')
+
+
+  #Calculating the portfolio for a certain year and kind (top or flop)
+  portfolio_data_file_result = portfolio_decision(data_file=factor_data_file, factor_name=portfolio_factor, portfolio_kind=portfolio_kind_tof)
+
+  print(f'\n -------------------- Portfolio creation for year {year_of_data} was successful --------------------')
+
+  #Storing the table as result
+  file_name_result = f'portfolio_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind_tof}_{portfolio_factor}.csv'
+  file_path_result_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/{portfolio_factor}/{portfolio_kind_tof}/metric_further_calculation/{nomalising_procedure}/{file_name_result}'
+
+  portfolio_data_file_result.to_csv(file_path_result_further_calculation, index=False)
+
+
+  print(f'\n-------------------- factor portfolio has been stored as {file_name_result} on GoogleDrive. Path: {file_path_result_further_calculation} --------------------')
+  print(f'\n-------------------- Processing year: {year_of_data} was successfull --------------------\n')
+
+  #Updating the year variable to the next year
+  year_of_data += 1
+
+print(f'\n\n-------------------- Processing of factor portfolios succeccfull --------------------\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Portfolio creation: single metric portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Setting parameter (setting of certain parameters back to their original value)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#The following section creates a portfolio based on one single metric. These portfolios are necessary for the calculation of the explanatory power of a metric about the return of a factor portfolio.
+
+#Setting back the year_of_data variable to the start year
+year_of_data = start_year
+
+#A list of the column names of the single metric z-values
+list_of_metrics = ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert']
+
+
+# b. Portfolio creation loop for single metric portfolio
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+while year_of_data <= end_year:
+  print(f'\n\n-------------------- Processing year: {year_of_data} --------------------\n')
+  print(f'-------------------- Normalising procedure: {nomalising_procedure} --------------------\n')
+
+  #Retreiving the table for the calculation (result table of the fist algorithm)
+  file_name = f'metric_calculation_{year_of_data}_{nomalising_procedure}.csv'
+  file_path = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/1_Algorithmus_Metric_Berechnung/metric_further_calculation/{nomalising_procedure}/{file_name}"
+
+  #Retrieving of a 'further calculation' table of the first algorithm
+  calculation_metric_file = pd.read_csv(file_path, sep=',')
+
+
+  for metric_name in list_of_metrics:                                                                                                                                                     #A for loop to iterate over all metrics in the list 'list_of_metrics'
+    print(f'-------------------- Processing metric: {metric_name} --------------------\n')
+
+    temporary_list_of_all_necessary_columns = basic_columns + [metric_name]                                                                                                               #Creating a temporary list of the columns of the portfolio
+
+    metric_data_file = calculation_metric_file[temporary_list_of_all_necessary_columns].copy()                                                                                            #Creating a new table that only contains the necessary columns for the calculation
+
+    #Creating the table
+    if portfolio_kind_tof == 'top':                                                                                                                                                       #Test if the top portfolio shall be calculated
+      metric_portfolio_dataframe = metric_data_file.sort_values(by=f'{metric_name}', ascending=False).groupby('GICS_Sektor').head(3)                                                      #If the top portfolio shall be calculated, this code groups the table in the GICS sectors and organises the metric row from the biggest to the smallest. After that it picks the top three companies of each sector.
+
+    elif portfolio_kind_tof == 'flop':                                                                                                                                                    #Repeats the same logic for the flop portfolio
+      metric_portfolio_dataframe = metric_data_file.sort_values(by=f'{metric_name}', ascending=True).groupby('GICS_Sektor').head(3)
+
+    else:
+      raise ValueError(f'ERROR: Invalid portfolio kind: {portfolio_kind_tof}. The portfolio kind is not defined. Please check the parameter section.')                                    #Error term that stops the code if a factor is chosen that does not exist in this code
+
+    #string the result table
+    file_name_result = f'potfolio_single_metric_calculation_{year_of_data}_{nomalising_procedure}_{portfolio_kind_tof}_{metric_name}.csv'
+    file_path_result_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/2_Algorithmus_Portfolioerstellung/single_metric/{portfolio_kind_tof}/{metric_name}/{nomalising_procedure}/{file_name_result}'
+
+    metric_portfolio_dataframe.to_csv(file_path_result_further_calculation, index=False)
+
+    print(f'-------------------- metric portfolio has been stored as {file_name_result} on GoogleDrive. Path: {file_path_result_further_calculation} --------------------\n\n')
+
+  #Updating the year varibale to the next year
+  year_of_data += 1
+
+print(f'-------------------- End of code --------------------\n')
+
+print(f'whole table: {metric_data_file}\n\n')
+print(f'portfolio table: {metric_portfolio_dataframe}')
