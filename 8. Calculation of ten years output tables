@@ -1,0 +1,550 @@
+'''
+The code serves the following purpose:
+
+To retrieve the annual tables for all portfolio constructions and the benchmark portfolio, and to calculate the ten-year performance.
+
+The calculated tables are saved and used to create charts to visualise the performance.
+'''
+
+#Code 4 Calculation of ten-years output tables
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Ten year-table and graphic creation
+#     a. Benchmark
+#     b. Factor portfolios
+#         b.1 Table creation of the factor portfolios
+#         b.2 Graphic creation of the factor portfolios
+#     c. Single metric portfolios
+#         c.1 Table creation of the single metric portfolios
+#         c.2 Graphic creation of the single metric portfolios
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+import matplotlib.pyplot as mpl                                                 #Library for simple data charts
+import seaborn as sbn                                                           #Library for visualising charts
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2015                                                               #Start year
+end_year = 2024                                                                 #End year
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. Dictionary with all portfolio kinds:
+#Note: this dictionary is used to iterate over the different portfolio constructions:
+#   1. factor portfolios: kind (top and flop), and normalising procedures
+#   2. single metrics: kind (top and flop), single metric, and normalising procedures
+portfolio_construction_dictionary = {
+    'value': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'quality': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'combination': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'single_metric': {
+        'portfolio_kind': ['top', 'flop'],
+        'metric_name': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    }
+    }
+
+
+#3. Dummy lists of all portfolio construction variables
+portfolio_kind = ['top', 'flop']
+portfolio_factor = ['value', 'quality', 'combination']
+metric_name = ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert']
+nomalising_procedure = ['nouse', 'IHS', 'YJT', 'win', 'tri']
+
+
+#4. Iteration lists (these lists are used to call the dictionary in the loops for the calculation of the portfolios)
+#4.A Factor list
+portfolio_factor_list = ['value', 'quality', 'combination']
+
+#4.B Single metric list
+portfolio_metric_list = ['single_metric']
+
+
+#5. File name and path for retrieving the files
+#5.A Factor portfolio return data
+file_name_factor_portfolio_data = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_factor_portfolio_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_data}'
+
+#5.B Single metric portfolio return data
+file_name_single_metric_portfolio_data = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+file_path_single_metric_portfolio_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_single_metric_portfolio_data}'
+
+#5.C Benchmark portfolio return data
+file_name_benchmark_data = f'Benchmark_returns_{year_of_data}.csv'
+file_path_benchmark_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_benchmark_data}'
+
+
+#6. File name of results and storage location
+#6.A Factor portfolios
+file_name_result_factor_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+
+#6.B Single metric portfolios
+file_name_result_single_metric_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+file_path_result_single_metric_portfoio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_result_single_metric_portfoio}'
+
+#6.C Benchmark portfolio
+file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}.csv'
+file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_result_benchmark}'
+
+
+#7. Result lists
+#Note: these lists store the yearly tables in a list to combine them at the end of the last for-loop
+result_list_benchmark_single_years = []
+result_list_factor_single_years = []
+result_list_single_metric_single_years = []
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Ten year-table and graphic creation
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Benchmark
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\nStart: processing benchmark portfolio\n\n\n\n')
+
+while year_of_data <= end_year:
+  print(f'\nRetrieving year {year_of_data}')
+
+  #1. Setting of portfolio data
+  file_name_benchmark_data = f'Benchmark_returns_{year_of_data}.csv'
+  file_path_benchmark_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_benchmark_data}'
+
+
+  #2. Retrieving portfolio data
+  portfolio_data_table_single_year = pd.read_csv(file_path_benchmark_data)
+  portfolio_data_table_single_year_copy = portfolio_data_table_single_year.copy()
+
+
+  #3. Preparation of single year lists for further calculation
+  #3.A All single year lists have an empty row at the end of the table, which is necessarly
+  portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.dropna(subset=['Year', 'Month'])
+
+  #3.B The first row of a table is the last one of the previous table, but without the actual portfolio returns, so it's erased from each table.
+  if year_of_data > start_year:
+    portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.iloc[1:]
+
+
+  #4. Adding the single year of portfolio data to a result list for further calculation
+  result_list_benchmark_single_years.append(portfolio_data_table_single_year_copy)
+
+
+  print(f'Year {year_of_data} is successfully added to result list\n')
+  
+  #5. Updating the current year
+  year_of_data += 1
+
+print(f'\nAll years are added to the result list\n\nStart creating the ten year table')
+
+
+#6. Adding all years to one table
+#6.A Adding all years to one table
+all_year_table_benchmark = pd.concat(result_list_benchmark_single_years)
+
+#6.B Sorting the ten year table for year and month
+all_year_table_benchmark = all_year_table_benchmark.sort_values(by=['Year', 'Month'])
+
+
+#7. Calculation of the compound return over all ten years
+#7.A Creating a new column with the portfolio return factor of each month
+all_year_table_benchmark['return_factor'] = all_year_table_benchmark['monthly_portfolio_return'] + 1
+
+#7.B Calculation of the time series return of all years
+all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] = all_year_table_benchmark['return_factor'].cumprod()
+all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] = all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] - 1
+
+
+#8. storing the ten-year portfolio table
+file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}.csv'
+file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_result_benchmark}'
+all_year_table_benchmark.to_csv(file_path_result_benchmark, index=False)
+
+print(f'\n-------------------- Table is saved as {file_name_result_factor_portfoio} on Google Drive. \n-------------------- Path: {file_path_result_factor_portfoio_documentation} --------------------')
+
+print(f'\nBenchmark is successfully processed.\n\nStart processing factor portfolios.\n')
+
+year_of_data = start_year
+
+
+# b. Factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# b.1 Table creation of the factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print('Table creation for factor portfolios')
+
+#First loop takes all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+  print(f'\n\n-------------------- Portfolio factor: {portfolio_factor} --------------------\n')
+  year_of_data = start_year
+  result_list_factor_single_years = []
+
+  #Second loop takes all portfolio kinds (top and flop)
+  for portfolio_kind in portfolio_construction_dictionary[portfolio_factor]['portfolio_kind']:
+    print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+    year_of_data = start_year
+    result_list_factor_single_years = []
+
+    #Third loop takes all normalising procedures
+    for nomalising_procedure in portfolio_construction_dictionary[portfolio_factor]['nomalising_procedure']:
+      print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+      year_of_data = start_year
+      result_list_factor_single_years = []
+
+      print(f'-------------------- Creating 10 year data table: {portfolio_factor} | {portfolio_kind} | {nomalising_procedure} --------------------\n\n')
+
+      #Fourth loop calculates the portfolio return of a certain portfolio factor with a specific portfolio kind, and normalising procedure for each year
+      while year_of_data <= end_year:
+        print(f'\nRetreiving year {year_of_data}')
+
+        #1. Setting of portfolio data
+        file_name_factor_portfolio_data = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+        file_path_factor_portfolio_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_data}'
+
+
+        #2. Retrieving portfolio data
+        portfolio_data_table_single_year = pd.read_csv(file_path_factor_portfolio_data)
+        portfolio_data_table_single_year_copy = portfolio_data_table_single_year.copy()
+
+
+        #3. Preparation of single year lists for further calculation
+        #3.A All single year lists have an empty row at the end of the table, which is neccessarly
+        portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.dropna(subset=['Year', 'Month'])
+
+        #3.B The first row of a table is the last one of the previous table, but without the actual portfolio returns, so it's erased from each table.
+        if year_of_data > start_year:
+          portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.iloc[1:]
+
+
+        #4. Adding the single year of portfolio data to a result list for further calculation
+        result_list_factor_single_years.append(portfolio_data_table_single_year_copy)
+
+
+        print(f'Year {year_of_data} is successfully added to result list\n')
+        
+        #5. Updating the current year
+        year_of_data += 1
+
+      print(f'\nAll years are added to the result list\n\nStart creating the ten year table')
+
+      #6. Adding all years to one table
+      #6.A Adding all years to one table
+      all_year_table = pd.concat(result_list_factor_single_years)
+
+      #6.B Sorting the ten-year table for year and month
+      all_year_table = all_year_table.sort_values(by=['Year', 'Month'])
+
+
+      #7. Calculation of the compound return over all ten years
+      #7.A Creating a new column with the portfolio return factor of each month
+      all_year_table['return_factor'] = all_year_table['monthly_portfolio_return'] + 1
+
+      #7.B Calculation of the time series return of all years
+      all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['return_factor'].cumprod()
+      all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['time_series_portfolio_return_all_ten_years'] - 1
+
+
+      #8. Storing of the ten-year portfolio table
+      file_name_result_factor_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+      file_path_result_factor_portfoio_documentation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+      all_year_table.to_csv(file_path_result_factor_portfoio_documentation, index=False)
+
+      print(f'\n-------------------- Creating 10 year data table: {portfolio_factor} | {portfolio_kind} | {nomalising_procedure} was successful--------------------')
+      print(f'\n-------------------- Table is saved as {file_name_result_factor_portfoio} on Google Drive. \n-------------------- Path: {file_path_result_factor_portfoio_documentation} --------------------')
+
+year_of_data = start_year
+
+
+# b.2 Graphic creation of the factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\nCreating a grafic of portfolio returns of all years in comparasion to the benchmark portfolio')
+
+#First loop takes all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+  print(f'\n\n-------------------- Portfolio factor: {portfolio_factor} --------------------\n')
+
+  #Second loop takes all portfolio kinds (top and flop)
+  for portfolio_kind in portfolio_construction_dictionary[portfolio_factor]['portfolio_kind']:
+    print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+
+    mpl.figure(figsize=(12, 6))
+
+    print(f'Start processing grafic: {portfolio_factor} | {portfolio_kind}\n')
+
+    #Third loop takes all normalising procedures
+    for nomalising_procedure in portfolio_construction_dictionary[portfolio_factor]['nomalising_procedure']:
+      print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+
+      #1. Retrieving the data of all years of a portfolio construction under all normalising procedures
+      file_name_result_factor_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+      file_path_result_factor_portfoio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{file_name_result_factor_portfoio}'
+
+      portfolio_table_grafic = pd.read_csv(file_path_result_factor_portfoio)
+      portfolio_table_grafic_copy = portfolio_table_grafic.copy()
+
+
+      #2. Creating an X-axes for the time line
+      portfolio_table_grafic_copy['X_axes'] = portfolio_table_grafic_copy['Year'].astype(str) + '-' + portfolio_table_grafic_copy['Month'].astype(str).str.zfill(2)
+
+
+      #3. Creating the table and adding the result for the current normalising procedure
+      #Note: the time series return is multiplied by 100 to show it as a percentage result
+      mpl.plot(portfolio_table_grafic_copy['X_axes'], portfolio_table_grafic_copy['time_series_portfolio_return_all_ten_years'] * 100, label=f'Nomalising procedure: {nomalising_procedure}')
+
+    print(f'All normalising procedure kinds of the portfolio construction: {portfolio_factor} | {portfolio_kind} are added.\n')
+
+
+    print(f'Adding benchmark.\n')
+
+    #4. Adding the benchmark
+    #4.A Retrieving benchmark portfolio
+    file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}.csv'
+    file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_result_benchmark}'
+
+    benchmark_table_grafic = pd.read_csv(file_path_result_benchmark)
+    benchmark_table_grafic_copy = benchmark_table_grafic.copy()
+
+    #4.B Creating an X-axes for the time line
+    benchmark_table_grafic_copy['X_axes'] = benchmark_table_grafic_copy['Year'].astype(str) + '-' + benchmark_table_grafic_copy['Month'].astype(str).str.zfill(2)
+
+    #4.C Adding the benchmark to the graphic
+    #Note: for a better visualisation, the benchmark line is thicker in comparison to the portfolio lines
+    mpl.plot(benchmark_table_grafic_copy['X_axes'], benchmark_table_grafic_copy['time_series_portfolio_return_all_ten_years'] * 100, color='black', linewidth=2.5, linestyle='--', label='S&P 500 Sector-neutral (Benchmark)')
+
+
+    print(f'Benchmark successfully added.\n')
+
+    #5. Setting of global parameters of the graphic
+    mpl.title(f'Portfolio performance for obervaton periode {start_year} - {end_year}: {portfolio_factor.upper()} ({portfolio_kind.upper()})', fontsize=14, fontweight='bold')
+    mpl.xlabel('Observation periode (Year-Month)', fontsize=12)
+    mpl.ylabel('Time series return (in %)', fontsize=12)
+    mpl.xticks(rotation=45, ha='right')
+    mpl.grid(True, linestyle=':', alpha=0.6)
+    mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title=f'Portfolio: {portfolio_factor} ({portfolio_kind})')
+    mpl.tight_layout()
+    x_axes = mpl.gca()
+    for i, label in enumerate(x_axes.get_xticklabels()):
+      if i % 6 != 0:
+        label.set_visible(False)
+
+
+    #6. Storing the graphic
+    result_grafic_name = f'Portfolio_performance_{portfolio_factor}_{portfolio_kind}.png'
+    result_grafic_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{result_grafic_name}'
+    mpl.savefig(result_grafic_path, dpi=300)
+
+    print(f'Grafic is saved as {result_grafic_name} on Google Drive. \nPath: {result_grafic_path}')
+
+    mpl.close()
+
+    print(f'Grafic for {portfolio_factor} | {portfolio_kind} is successfully processed.\n')
+
+print(f'\n\nAll grafics are successfully processed.\n\nStart processing single metric portfolios.\n')
+
+
+# c. Single metric portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# c.1 Table creation of the single metric portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print('Table creation for single metric portfolios')
+
+#First loop takes the key of the single metrics from the portfolio construction dictionary
+for single_metric in portfolio_metric_list:
+
+  #Second loop takes all single metrics
+  for metric_name in portfolio_construction_dictionary[single_metric]['metric_name']:
+    print(f'\n\n-------------------- Portfolio metric: {metric_name} --------------------\n')
+    year_of_data = start_year
+    result_list_single_metric_single_years = []
+
+    #Third loop takes all portfolio kinds (top and flop)
+    for portfolio_kind in portfolio_construction_dictionary[single_metric]['portfolio_kind']:
+      print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+      year_of_data = start_year
+      result_list_single_metric_single_years = []
+
+      #Fourth loop takes all normalising procedures
+      for nomalising_procedure in portfolio_construction_dictionary[single_metric]['nomalising_procedure']:
+        print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+        year_of_data = start_year
+        result_list_single_metric_single_years = []
+
+        print(f'-------------------- Creating 10 year data table: {metric_name} | {portfolio_kind} | {nomalising_procedure} --------------------\n\n')
+
+        #The fourth loop calculates the portfolio return of a certain portfolio factor with a specific portfolio kind, and normalising procedure for each year
+        while year_of_data <= end_year:
+          print(f'\nRetreiving year {year_of_data}')
+
+
+          #1. Setting of portfolio data
+          file_name_single_metric_portfolio_data = f'Portfolio_returns_{year_of_data}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+          file_path_single_metric_portfolio_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_single_metric_portfolio_data}'
+
+
+          #2. Retrieving portfolio data
+          portfolio_data_table_single_year = pd.read_csv(file_path_single_metric_portfolio_data)
+          portfolio_data_table_single_year_copy = portfolio_data_table_single_year.copy()
+
+
+          #3. Preparation of single year lists for further calculation
+          #3.A All single year lists have an empty row at the end of the table, which is necessarly
+          portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.dropna(subset=['Year', 'Month'])
+
+          #3.B The first row of a table is the last one of the previous table, but without the actual portfolio returns, so it's erased from each table.
+          if year_of_data > start_year:
+            portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.iloc[1:]
+
+
+          #4. Adding the single year of portfolio data to a result list for further calculation
+          result_list_single_metric_single_years.append(portfolio_data_table_single_year_copy)
+
+
+          print(f'Year {year_of_data} is successfully added to result list\n')
+          
+          #5. Updating the current year
+          year_of_data += 1
+
+        print(f'\nAll years are added to the result list\n\nStart creating the ten year table')
+
+        #6. Adding all years to one table
+        #6.A Adding all years to one table
+        all_year_table = pd.concat(result_list_single_metric_single_years)
+
+        #6.B Sorting the ten-year table by year and month
+        all_year_table = all_year_table.sort_values(by=['Year', 'Month'])
+
+
+        #7. Calculation of the compound return over all ten years
+        #7.A Creating a new column with the portfolio return factor of each month
+        all_year_table['return_factor'] = all_year_table['monthly_portfolio_return'] + 1
+
+        #7.B Calculation of the time series return of all years
+        all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['return_factor'].cumprod()
+        all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['time_series_portfolio_return_all_ten_years'] - 1
+
+
+        #8. storing the ten-year portfolio table
+        file_name_result_single_metric_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+        file_path_result_single_metric_portfoio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_result_single_metric_portfoio}'
+        all_year_table.to_csv(file_path_result_single_metric_portfoio, index=False)
+
+        print(f'\n-------------------- Creating 10 year data table: {metric_name} | {portfolio_kind} | {nomalising_procedure} was successful--------------------')
+        print(f'\n-------------------- Table is saved as {file_name_result_single_metric_portfoio} on Google Drive. \n-------------------- Path: {file_path_result_single_metric_portfoio} --------------------')
+
+year_of_data = start_year
+
+
+# c.2 Graphic creation of the single metric portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\nCreating a grafic of portfolio returns of all years in comparasion to the benchmark portfolio')
+
+#First loop takes the key of the single metrics from the portfolio construction dictionary
+for single_metric in portfolio_metric_list:
+
+  #Second loop takes all single metrics
+  for metric_name in portfolio_construction_dictionary[single_metric]['metric_name']:
+    print(f'\n\n-------------------- Portfolio metric: {metric_name} --------------------\n')
+
+    #Third loop takes all portfolio kinds (top and flop)
+    for portfolio_kind in portfolio_construction_dictionary[single_metric]['portfolio_kind']:
+      print(f'-------------------- Portfolio construction: {portfolio_kind} --------------------\n')
+
+      mpl.figure(figsize=(12, 6))
+
+      #Fourth loop takes all normalising procedures
+      for nomalising_procedure in portfolio_construction_dictionary[single_metric]['nomalising_procedure']:
+        print(f'-------------------- Nomalising procedure: {nomalising_procedure} --------------------\n')
+
+        #1. Retrieving the data of all years of a portfolio construction under all normalising procedures
+        file_name_result_single_metric_portfoio = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{metric_name}.csv'
+        file_path_result_single_metric_portfoio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_result_single_metric_portfoio}'
+
+        portfolio_table_grafic = pd.read_csv(file_path_result_single_metric_portfoio)
+        portfolio_table_grafic_copy = portfolio_table_grafic.copy()
+
+
+        #2 Creating an X-axes for the time line
+        portfolio_table_grafic_copy['X_axes'] = portfolio_table_grafic_copy['Year'].astype(str) + '-' + portfolio_table_grafic_copy['Month'].astype(str).str.zfill(2)
+
+
+        #3. Creating the table and adding the result for the current normalising procedure
+        #Note: the time series return is multiplied by 100 to show it as a percentage result
+        mpl.plot(portfolio_table_grafic_copy['X_axes'], portfolio_table_grafic_copy['time_series_portfolio_return_all_ten_years'] * 100, label=f'Nomalising procedure: {nomalising_procedure}')
+
+      print(f'All normalising procedure kinds of the portfolio construction: {metric_name} | {portfolio_kind} are added.\n')
+
+
+      print(f'Adding benchmark.\n')
+
+      #4. Adding the benchmark
+      #4.A Retrieving benchmark portfolio
+      file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}.csv'
+      file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_result_benchmark}'
+
+      benchmark_table_grafic = pd.read_csv(file_path_result_benchmark)
+      benchmark_table_grafic_copy = benchmark_table_grafic.copy()
+
+      #4.B Creating an X-axes for the time line
+      benchmark_table_grafic_copy['X_axes'] = benchmark_table_grafic_copy['Year'].astype(str) + '-' + benchmark_table_grafic_copy['Month'].astype(str).str.zfill(2)
+
+      #4.C Adding the benchmark to the graphic
+      #Note: for a better visualisation the benchmark line is thicker in comparison to the protfolio lines
+      mpl.plot(benchmark_table_grafic_copy['X_axes'], benchmark_table_grafic_copy['time_series_portfolio_return_all_ten_years'] * 100, color='black', linewidth=2.5, linestyle='--', label='S&P 500 Sector-neutral (Benchmark)')
+
+
+      print(f'Benchmark successfully added.\n')
+
+      #5. Setting of global parameters of the graphic
+      mpl.title(f'Portfolio performance for obervaton periode {start_year} - {end_year}: {metric_name.upper()} ({portfolio_kind.upper()})', fontsize=14, fontweight='bold')
+      mpl.xlabel('Observation periode (Year-Month)', fontsize=12)
+      mpl.ylabel('Time series return (in %)', fontsize=12)
+      mpl.xticks(rotation=45, ha='right')
+      mpl.grid(True, linestyle=':', alpha=0.6)
+      mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title=f'Portfolio: {metric_name} ({portfolio_kind})')
+      mpl.tight_layout()
+      x_axes = mpl.gca()
+      for i, label in enumerate(x_axes.get_xticklabels()):
+        if i % 6 != 0:
+          label.set_visible(False)
+
+
+      #6. Storing the grafic
+      result_grafic_name = f'Portfolio_performance_{metric_name}_{portfolio_kind}.png'
+      result_grafic_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/{portfolio_kind}/{metric_name}/metric_further_calculation/{result_grafic_name}'
+      mpl.savefig(result_grafic_path, dpi=300)
+
+      print(f'Grafic is saved as {result_grafic_name} on Google Drive. \nPath: {result_grafic_path}')
+
+      mpl.close()
+
+      print(f'Grafic for {metric_name} | {portfolio_kind} is successfully processed.\n')
+
+print(f'\n\nAll grafics are successfully processed.\n\n\n')
+
+print('End of Code')
