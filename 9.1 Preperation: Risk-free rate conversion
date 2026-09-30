@@ -1,0 +1,102 @@
+'''
+This code prepares the annual 'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment Basis [DGS1MO]' from the Board of Governors of the (Federal Reserve System (US)) Federal Reserve Bank of St. Louis (FRED) for further calculations.
+
+This function converts the annual yields into monthly returns on a geometric basis. 
+'''
+
+#Subcode 5.1: This code section prepares the risk-free rate of return retrieved from the FRED for further calculations
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Definition of preparation function
+# 4. Creating prepared table
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. File names and paths for retrieving the necessary files
+file_name = f'Gesamtreihe_risikofreier Zins.csv'
+file_path = f'/content/drive/MyDrive/Bachelorthesis/Rohdaten/Risikofreier_Zins/{file_name}'
+
+
+#2. File name of results and storage location
+file_name_result = f'riskfree_rate_table.csv'
+file_path_result = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikofreier_Zins/{file_name_result}'
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Definition of preparation function
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function prepares the annual 'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment 
+#Basis [DGS1MO]' from the Board of Governors of the (Federal Reserve System (US)) Federal Reserve Bank of St. Louis (FRED) for further calculations. 
+#This function converts the annual yields into monthly returns on a geometric basis and creates a year and month column for further 
+#calculations. 
+
+#Input:
+#Three arguments are necessary:
+# file_path = the file path on the data file that shall be calculated
+# file_column_name_date = the name of the column that contains the date of the market yields
+# file_column_name_riskfree_rate = the name of the column that contains the market yields (column: 'GSM1')
+
+#Output:
+# result_riskfree_rate_table = returns a new data table that contains the monthly market yield and the created date columns
+
+def preperation_table_riskfree_rate(file_path, file_column_name_date, file_column_name_riskfree_rate):
+  #1. Retreiving the raw data table and creating a copy to avoid damage on the original raw data
+  raw_riskfree_rate_table = pd.read_csv(file_path)
+  raw_riskfree_rate_table_copy = raw_riskfree_rate_table.copy()
+
+  #2. Defining  date columns as real date column for calculation
+  raw_riskfree_rate_table_copy[file_column_name_date] = pd.to_datetime(raw_riskfree_rate_table_copy[file_column_name_date])
+
+  #3. Defining new date columns
+  raw_riskfree_rate_table_copy['Year'] = raw_riskfree_rate_table_copy[file_column_name_date].dt.year
+  raw_riskfree_rate_table_copy['Month'] = raw_riskfree_rate_table_copy[file_column_name_date].dt.month
+  raw_riskfree_rate_table_copy['Day'] = raw_riskfree_rate_table_copy[file_column_name_date].dt.day
+
+  #4. Defining the rebalancing year columns of merging functions in further calculations
+  rebalancing_year = (raw_riskfree_rate_table_copy['Month'] > 6) | ((raw_riskfree_rate_table_copy['Month'] == 6) & (raw_riskfree_rate_table_copy['Day'] == 1))
+  raw_riskfree_rate_table_copy['Rebalancing_Jahr'] = np.where(rebalancing_year, raw_riskfree_rate_table_copy['Year'], raw_riskfree_rate_table_copy['Year'] - 1)
+
+  #5. Renaming the column 'GS1M' to 'Riskfree_rate' for better understanding in further calculations
+  raw_riskfree_rate_table_copy.rename(columns={file_column_name_riskfree_rate: 'ann_Riskfree_rate'}, inplace=True)
+
+  #6. Conversion of risk-free rates into monthly rates as decimal number
+  raw_riskfree_rate_table_copy['monthly_Riskfree_rate'] = ((1 + (raw_riskfree_rate_table_copy['ann_Riskfree_rate'] / 100)) ** (1/12)) -1
+
+  #7. Reordering the columns of the data table in the correct order
+  result_return_data_file_column_names = ['Rebalancing_Jahr', 'Year', 'Month', 'Day', 'ann_Riskfree_rate', 'monthly_Riskfree_rate']
+
+  #8. Creating the result table
+  result_riskfree_rate_table = raw_riskfree_rate_table_copy[result_return_data_file_column_names].copy()
+
+  return result_riskfree_rate_table
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Creating prepared table
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Note:
+#   Date column name: observation_date
+#   Risk-free rate column name: GS1M
+#1. Calling the preparation function and creating the result table
+result_riskfree_rate_table = preperation_table_riskfree_rate(file_path=file_path, file_column_name_date="observation_date", file_column_name_riskfree_rate="GS1M")
+
+#2. Storing of the result table
+result_riskfree_rate_table.to_csv(file_path_result, index=False)
+
+result_riskfree_rate_table
