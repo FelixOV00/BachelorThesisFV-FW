@@ -1,0 +1,119 @@
+'''
+After code 3.2.2 the following code calculates the eleven year table with the proxy in as the first year.
+
+Note: the following code is a copy of code 4. In this moment it is unsed to creat the eleven year table. The only difference is that the paths of the file are not the same. The further calculation tables of Code 3.C for the years 2015 to 2024 are copied in the proxy folder for the HMM to avoid confusion.
+'''
+
+#Code 3.2.2 Calculation of eleven-year output table proxy
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Eleven-year table Benchmark proxy
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+import matplotlib.pyplot as mpl                                                 #Library for simple data charts
+import seaborn as sbn                                                           #Library for visualising charts
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2014                                                               #Start year
+end_year = 2024                                                                 #End year
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. Benchmark portfolio return data
+file_name_benchmark_data = f'Benchmark_returns_{year_of_data}.csv'
+file_path_benchmark_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/Benchmark_tables_11_year_proxy/{file_name_benchmark_data}'
+
+
+#3. File name of results and storage location
+file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}_Proxy.csv'
+file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/Benchmark_tables_11_year_proxy/{file_name_result_benchmark}'
+
+
+#4. Result lists
+#Note: This list stores the yearly tables in a list to combine them at the end of the last for-loop
+result_list_benchmark_single_years = []
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Eleven year table Benchmark proxy
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+while year_of_data <= end_year:
+  print(f'\nRetreiving year {year_of_data}')
+
+  #1. Setting of portfolio data
+  file_name_benchmark_data = f'Benchmark_returns_{year_of_data}.csv'
+  file_path_benchmark_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/Benchmark_tables_11_year_proxy/{file_name_benchmark_data}'
+
+
+  #2. Retrieving portfolio data
+  portfolio_data_table_single_year = pd.read_csv(file_path_benchmark_data)
+  portfolio_data_table_single_year_copy = portfolio_data_table_single_year.copy()
+
+
+  #3. Preparation of single year lists for further calculation
+  #3.A All single year lists have an empty row at the end of the table, which is necessary
+  portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.dropna(subset=['Year', 'Month'])
+
+  #3.B The first row of a table is the last one of the previous table, but without the actual portfolio returns, so it's erased from each table.
+  if year_of_data > start_year:
+    portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.iloc[1:]
+
+
+  #4. Adding the single year of portfolio data to a result list for further calculation
+  result_list_benchmark_single_years.append(portfolio_data_table_single_year_copy)
+
+
+  print(f'Year {year_of_data} is successfully added to result list\n')
+  
+  #5. Updating the current year
+  year_of_data += 1
+
+print(f'\nAll years are added to the result list\n\nStart creating the ten year table')
+
+
+#6. Adding all years to one table
+#6.A Adding all years to one table
+all_year_table_benchmark = pd.concat(result_list_benchmark_single_years)
+
+#6.B Sorting the ten year table by year and month
+all_year_table_benchmark = all_year_table_benchmark.sort_values(by=['Year', 'Month'])
+
+
+#7. Calculation of the compound return over all eleven years
+#7.A Creating a new column with the portfolio return factor of each month
+all_year_table_benchmark['return_factor'] = all_year_table_benchmark['monthly_portfolio_return'] + 1
+
+#7.B Calculation of the time series return of all years
+all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] = all_year_table_benchmark['return_factor'].cumprod()
+all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] = all_year_table_benchmark['time_series_portfolio_return_all_ten_years'] - 1
+
+
+#8. Storing the eleven-year portfolio table
+file_name_result_benchmark = f'Portfolio_returns_benchmark_{start_year}_{end_year}_Proxy.csv'
+file_path_result_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/Benchmark_tables_11_year_proxy/{file_name_result_benchmark}'
+all_year_table_benchmark.to_csv(file_path_result_benchmark, index=False)
+
+print(f'\n-------------------- Table is saved as {file_name_result_benchmark} on Google Drive. \n-------------------- Path: {file_path_result_benchmark} --------------------')
+
+print(f'\nBenchmark is successfully processed.\n\nStart processing factor portfolios.\n')
+
+year_of_data = start_year
+
+
+print('End of Code')
