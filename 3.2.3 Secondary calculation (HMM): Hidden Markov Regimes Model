@@ -1,0 +1,274 @@
+'''
+This code section calculates the Hidden Markov Regimes (States)
+'''
+
+#Code 3.2.3: This code section calculates the Hidden Markov Regimes (States) using two observable variables (monthly returns and trailing twelve-month volatility)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Definition of the Hidden Markov Model (HMM) function
+# 4. Calculation of the HMM
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+!pip install hmmlearn                                                           #hmmlearn (library for Hidden Markov Models)
+from hmmlearn.hmm import GaussianHMM                                            #Import of GaussianHMM from hmmlearn library
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2015                                                               #Start year
+end_year = 2024                                                                 #End year
+
+start_month = 6                                                                 #Start month
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. HMM settings
+#2.1 Observation variable settings
+#Note: The HMM uses two observable variables to calculate the hidden regimes:
+# 1. monthly benchmark return
+# 2. trailing volatility
+volatility_trailing_months = 12                                                 #Setting of the trailing months of the volatility (we first calculate the volatility with the prior thirteen months to ensure a sufficient sample of data to calculate the volatility. Thirteen are chosen to calculate the volatility over the whole proxy year 2014)
+
+#2.2 HMM function settings
+#2.2.A Variable for the possible regimes that can be calculated via HMM (we solve for 2 and 3 regimes at the beginning)
+number_of_regimes = 2
+
+#2.2.B Type of covariance matrix
+#Note: in an HMM it is possible to use different kinds of covariance matrices
+#In the following HMM the full covariance is uses (i. e. it follows the assumption that a correlation between returns and volatility is possible)
+covariance_typ = 'full'
+
+#2.2.C Baum-Welch algorithm
+#2.2.C.1 Number of iterations
+bw_algorithm_iterations = 2000
+
+#2.2.C.2 Starting point (seed) of the algorithm (necessary setting to provide reliability) - if the starting point of the Baum-Welch algorithm is not set to a specific value, then the algorithm would pick each time the code is running another random starting point
+bw_algorithm_seed = 1
+
+#2.2.D Most likelyhood alrorithm to calculate the regime (state) sequence and its log probability
+decoder_algorithm = 'viterbi'
+
+
+#3. File name and path for retrieving the necessary files
+file_name_benchmark = f'Portfolio_returns_benchmark_2014_2024_Proxy.csv'
+file_path_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/Benchmark_tables_11_year_proxy/{file_name_benchmark}'
+
+
+#4. File name of results and storage location
+#4.1 Result file of time sequences of all hidden states (regimes)
+file_name_result = f'{number_of_regimes}_Regime_HMM_Distribution_{start_year}_{end_year}.csv'
+file_path_result = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{file_name_result}'
+
+#4.2 Result file with all HMM settings and statistical results
+file_name_result_hmm_all = f'{number_of_regimes}_Regime_HMM_All_Results_{start_year}_{end_year}.xlsx'
+file_path_result_hmm_all = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{file_name_result_hmm_all}'
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Definition of the Hidden Markov Model (HMM) function
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+def hmm_calculation(array_observable_variables, number_regimes, covariance_typ, number_of_iterations, start_seed, likelyhood_alrorithm):
+  hmm_model = GaussianHMM(                                                                                                                    #The actual HMM that is used (in this code the Gaussanian HMM, which assumes normal distribution of the observable variables)
+      n_components=number_regimes,                                                                                                            #Number of regimes
+      covariance_type=covariance_typ,                                                                                                         #Type of cocariance type
+      n_iter=number_of_iterations,                                                                                                            #The possible numbers of iterations of the HMM
+      random_state=start_seed                                                                                                                 #The seed of the random starting point of the model to provide reliability this argument is set to a specific value.
+  )
+
+  hmm_model.fit(array_observable_variables)                                                                                                   #Estimate optimal model parameters using the Baum-Welch algorithm
+
+  log_prob, state_sequence = hmm_model.decode(array_observable_variables, algorithm=likelyhood_alrorithm)                                     #Calculation of the regime of the data point t and its corresponding log probability
+
+  A = hmm_model.transmat_                                                                                                                     #Matrix of transition probabilities
+  mu = hmm_model.means_                                                                                                                       #Mean parameters for each state.
+  sigma = hmm_model.covars_                                                                                                                   #Covariance parameters for each state.
+  pi = hmm_model.startprob_                                                                                                                   #Initial state occupation distribution.
+
+  aic = hmm_model.aic(array_observable_variables)                                                                                             #Akaike information criterion for the current model on the input 'array_observable_variables'.
+  bic = hmm_model.bic(array_observable_variables)                                                                                             #Bayesian information criterion for the current model on the input 'array_observable_variables'.
+
+  result_dic_hmm = {
+      'A': A,
+      'mu': mu,
+      'sigma': sigma,
+      'pi': pi,
+      'state_sequence': state_sequence,
+      'log_prob': log_prob,
+      'Akaike_information_criterion': aic,
+      'Bayesian_information_criterion': bic
+  }
+
+  return result_dic_hmm
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Calculation of the HMM
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Retrieving benchmark data table
+benchmark_portfolio_table = pd.read_csv(file_path_benchmark, sep=',')
+benchmark_portfolio_table_copy = benchmark_portfolio_table.copy()
+benchmark_portfolio_table_copy = benchmark_portfolio_table.sort_values(by=['Year', 'Month'])
+
+
+#2. Preparation of the data table for the HMM function
+#2.1 Calculation of twelvemonth trailing standard deviation (volatility)
+benchmark_portfolio_table_copy['logaritmic_monthly_return'] = np.log(1 + benchmark_portfolio_table_copy['monthly_portfolio_return'])
+benchmark_portfolio_table_copy[f'trailing_volatility_{volatility_trailing_months}'] = benchmark_portfolio_table_copy['logaritmic_monthly_return'].rolling(window=volatility_trailing_months).std()
+
+#2.2 Creating a new clean data table for further calculation (due to the trailing function for volatility, the first eleven rows of this column are empty)
+calculation_variables = ['monthly_portfolio_return', f'trailing_volatility_{volatility_trailing_months}']
+benchmark_portfolio_table_further_calculation = benchmark_portfolio_table_copy.dropna(subset=calculation_variables).reset_index(drop=True)
+
+#2.3 Creating a data array that only consists of the two observation variables for the HMM
+#   1. monthly returns:       'monthly_portfolio_return'
+#   2. trailing volatility:   f'trailing_volatility_{volatility_trailing_months}'
+observ_variable_array = benchmark_portfolio_table_further_calculation[['monthly_portfolio_return', f'trailing_volatility_{volatility_trailing_months}']].values
+
+
+#3. Running the HMM via the HMM function
+hmm_result = hmm_calculation(
+    array_observable_variables=observ_variable_array,
+    number_regimes=number_of_regimes,
+    covariance_typ=covariance_typ,
+    number_of_iterations=bw_algorithm_iterations,
+    start_seed=bw_algorithm_seed,
+    likelyhood_alrorithm=decoder_algorithm
+)
+
+
+#4. Transforming the regime sequences into a table
+regime_column_table = pd.DataFrame(hmm_result['state_sequence'], columns=['regime'])
+
+
+#5. Adding the regime sequences table to the original data table
+benchmark_portfolio_table_further_calculation = pd.concat([benchmark_portfolio_table_further_calculation, regime_column_table], axis=1)
+
+
+#6. Exclusion of unnecessary columns and preparation of a data table for further calculations
+necessary_columns_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'logaritmic_monthly_return', f'trailing_volatility_{volatility_trailing_months}', 'regime']
+benchmark_portfolio_table_further_calculation = benchmark_portfolio_table_further_calculation[necessary_columns_table].copy()
+
+
+#7. Storing the result data file
+benchmark_portfolio_table_further_calculation.to_csv(file_path_result, index=False)
+
+
+#8. Saving of the HMM results
+regime_names = [f'Regime_{i}' for i in range(number_of_regimes)]
+
+#8.1 Result table with all metrics about the stability and validity of the HMM
+hmm_metrics = pd.DataFrame([{
+    'Number_of_Regimes': number_of_regimes,
+    'Log_Likelihood_Probability': hmm_result['log_prob'],
+    'Akaike_information_criterion': hmm_result['Akaike_information_criterion'],
+    'Bayesian_information_criterion': hmm_result['Bayesian_information_criterion']
+}])
+
+#8.2 Table with the Matrix of transition probabilities
+transition_probabilities_table = pd.DataFrame(
+    hmm_result['A'],
+    index=[f'From {r}' for r in regime_names],
+    columns=[f'To {r}' for r in regime_names]
+)
+
+#8.3 HMM parameters
+#8.3.1 Mean parameters
+mean_parameters_table = pd.DataFrame(
+    hmm_result['mu'],
+    index=regime_names,
+)
+
+#8.3.2 Covariance parameters
+covariance_parameters_regime_0_table = pd.DataFrame(
+    hmm_result['sigma'][0],
+)
+
+covariance_parameters_regime_1_table = pd.DataFrame(
+    hmm_result['sigma'][1],
+)
+
+#Only necessary for a three regime model
+#covariance_parameters_regime_2_table = pd.DataFrame(
+#    hmm_result['sigma'][2],
+#)
+
+#8.3.3 Initial_state_occupation_distribution
+initial_state_occupation_distribution_table = pd.DataFrame(hmm_result['pi'], index=regime_names)
+
+#8.4 Storage of all HMM results
+with pd.ExcelWriter(file_path_result_hmm_all) as writer:
+    hmm_metrics.to_excel(writer, sheet_name='HMM_metrics', index=False)
+    transition_probabilities_table.to_excel(writer, sheet_name='Transition_Probabilities')
+    mean_parameters_table.to_excel(writer, sheet_name='Mean_parameters', index=False)
+    covariance_parameters_regime_0_table.to_excel(writer, sheet_name='Covariance_regime_1', index=False)
+    covariance_parameters_regime_1_table.to_excel(writer, sheet_name='Covariance_regime_2', index=False)
+    #covariance_parameters_regime_2_table.to_excel(writer, sheet_name='Covariance_regime_3', index=False)              #Only necessary if the code runs a three regime model
+    initial_state_occupation_distribution_table.to_excel(writer, sheet_name='Initial_statedistribution', index=False)
+    benchmark_portfolio_table_further_calculation.to_excel(writer, sheet_name='Regime_sequences', index=False)
+
+
+#9. Storing single regime sequence tables
+#9.1 Defining a unique sequence ID for every regime sequence
+benchmark_portfolio_table_further_calculation['regime_sequence_id'] = (benchmark_portfolio_table_further_calculation['regime'] != benchmark_portfolio_table_further_calculation['regime'].shift()).cumsum()
+
+#9.2 Adding all regime sequences to a result list (the whole list is grouped by its unique sequence ID)
+temporary_single_regime_list = []
+for sequence_id, group in benchmark_portfolio_table_further_calculation.groupby('regime_sequence_id'):
+    temporary_single_regime_list.append(group)
+
+#9.3 Defining the length of the result list
+number_of_regime_sequences = len(temporary_single_regime_list)
+
+#9.4 Iteration over the length of the result list to save all regime sequences as a single file
+for regime_sequence in range(number_of_regime_sequences):
+  file_name_result_hmm_single_sequence = f'{number_of_regimes}_Regime_HMM_Single_Results_{regime_sequence}.csv'
+  file_path_result_hmm_single_sequence = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{file_name_result_hmm_single_sequence}'
+  temporary_single_regime_list[regime_sequence].to_csv(f'{file_path_result_hmm_single_sequence}', index=False)
+
+
+#10. Correction test of the first regime table
+#Note: The first regime table may contain a month preceding the actual time period of the overall portfolio model due to the 12-month trailing
+#volatility calculation (if the proxy year covers more than 11 months).
+#To avoid errors in subsequent calculations and ensure data consistency, the first regime table is retrieved again and all months prior to the model
+#time period are deleted.
+#The first regime always has the regime number 0.
+#10.1 Datei einlesen
+regime_0_name = f'{number_of_regimes}_Regime_HMM_Single_Results_0.csv'
+regime_0_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{regime_0_name}'
+regime_0 = pd.read_csv(regime_0_path)
+
+# 10.2 Screening for all prior months before the start setting of the portfolio model (the start of the model is set in the settings of this code section)
+regime_0 = regime_0[
+    (regime_0['Year'] > start_year) |
+    ((regime_0['Year'] == start_year) & (regime_0['Month'] >= start_month))
+].copy()
+
+#10.3 Bereinigte Datei speichern
+regime_0.to_csv(regime_0_path, index=False)
+
+
+#11. Presenting the results in the Python terminal
+print(f'HMM calculation successful\n\nResults:')
+print(f'Transition matrix: \n{hmm_result["A"]}\n')
+print(f'Mean parameters: \n{hmm_result["mu"]}\n')
+print(f'Covariance parameters: \n{hmm_result["sigma"]}\n')
+print(f'Initial state occupation distribution: \n{hmm_result["pi"]}\n')
+print(f'State sequence: \n{hmm_result["state_sequence"]}\n')
+print(f'Log probability: \n{hmm_result["log_prob"]}\n')
+print(f'Akaike information criterion: \n{hmm_result["Akaike_information_criterion"]}\n')
+print(f'Bayesian information criterion: \n{hmm_result["Bayesian_information_criterion"]}\n')
