@@ -1,0 +1,1228 @@
+'''
+This code creates the regression portfolios of SMB and WML and calculates the factor premiums of these factors. The regression portfolios are defined as in the original journal articles of Fama and French (1993) and Carhart (1997). 
+
+But the portfolio logic follows the same logic as the created value, quality, and combination portfolios in this empirical study.
+
+This code also calculates the risk premium between the top portfolio and its corresponding flop portfolio of this empirical study. The spread between a top and its corresponding flop portfolio is defined as the risk premium of the underlying factor.
+'''
+
+#Subcode 5.2: This code section calculates risk premium rates on a monthly basis
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Portfolio functions
+#       a. Sector weighting function
+#       b. Stock weighting function (start weight)
+#       c. Start weighting function (start weight of a single stock)
+#       d. Start number of shares (for every new rebalancing frequency)
+#       e. Portion of a stock (this function depends on the month: if it is the first month of a rebalancing frequency)
+#       f. Stock weighting function (dynamic weight during a rebalancing frequency of a single stock)
+#       g. Current weight
+#       h. Monthly portfolio return
+#       i. Market capitalisation
+#       j. Momentum
+#       k. SMB risk premium
+#       l. WML risk premium
+# 4. Calculation of market risk premium (MKT)
+# 5. Calculation of risk premium (SMB & WML)
+#       a. Calculation of single year tables
+#       b. Calculation of all-years table
+#       c. Calculation of SMB and WML risk premium
+# 6. Calculation of return premium between top and flop portfolios
+#       a. Calculation of return premium between top and flop factor portfolios
+#       b. Calculation of return premium between top and flop single metric portfolios
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2015                                                               #Start year
+end_year = 2025                                                                 #End year
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. Dictionary with all portfolio kinds:
+#Note: this dictionary is used to iterate over the different portfolio constructions:
+#   1. factor portfolios: kind (top and flop), and normalising procedures
+#   2. single metrics: kind (top and flop), single metric, and normalising procedures
+portfolio_construction_dictionary = {
+    'value': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'quality': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'combination': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'single_metric': {
+        'portfolio_kind': ['top', 'flop'],
+        'metric_name': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    }
+    }
+
+
+#3. Dummy lists of all portfolio construction variables
+portfolio_kind = ['top', 'flop']
+portfolio_factor_list = ['value', 'quality', 'combination']
+metric_name = ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+nomalising_procedure = ['nouse', 'IHS', 'YJT', 'win', 'tri']
+portfolio_metric_list = ['single_metric']
+
+
+#3. File names and paths for retrieving the necessary files
+#3.A Riskfree rate file
+file_name_riskfree_rate = f'riskfree_rate_table.csv'
+file_path_riskfree_rate = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikofreier_Zins/{file_name_riskfree_rate}'
+
+#3.B Benchmark returns file
+file_name_benchmark = f'Portfolio_returns_benchmark_2015_2024.csv'
+file_path_benchmark = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{file_name_benchmark}'
+
+#3.C Companies with all required data
+file_name_benchmark_portfolio = f'clean_data_table_{year_of_data}.csv'
+file_path_benchmark_portfolio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_benchmark_portfolio}'
+
+#3.D Stock price and return data
+file_name_stock_price_data = f'B_return_data_{year_of_data}.csv'
+file_path_stock_price_data = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data}'
+
+
+#4. File name of results and storage location
+#4.A Risk premium files
+#4.A.1 Files of the MKT risk premium
+mkt_result_file_single_year = f'MKT_riskpremium_table_{year_of_data}.csv'
+mkt_result_file_all_years = f'MKT_riskpremium_table_all_years.csv'
+mkt_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_result_file_all_years}'
+
+#4.A.2 Files of the SMB risk premium
+smb_result_file_single_year = f'SMB_riskpremium_table_{year_of_data}.csv'
+smb_result_file_all_years = f'SMB_riskpremium_table_all_years.csv'
+smb_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_result_file_single_year}'
+
+#4.A.3 Files of the WML risk premium
+wml_result_file_single_year = f'WML_riskpremium_table_{year_of_data}.csv'
+wml_result_file_all_years = f'WML_riskpremium_table_all_years.csv'
+wml_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{wml_result_file_single_year}'
+
+#4.B Portfolio Calculation Files
+#4.B.1 Small-Winners
+sw_result_file_single_year = f'S/W_portfolio_table_{year_of_data}.csv'
+sw_result_file_all_years = f'S/W_portfolio_table_all_years.csv'
+sw_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{sw_result_file_single_year}'
+
+#4.B.2 Small-Medium
+sm_result_file_single_year = f'S/M_portfolio_table_{year_of_data}.csv'
+sm_result_file_all_years = f'S/M_portfolio_table_all_years.csv'
+sm_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{sm_result_file_single_year}'
+
+#4.B.3 Small-Losers
+sl_result_file_single_year = f'S/L_portfolio_table_{year_of_data}.csv'
+sl_result_file_all_years = f'S/L_portfolio_table_all_years.csv'
+sl_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{sl_result_file_single_year}'
+
+#4.B.4 Big-Winners
+bw_result_file_single_year = f'B/W_portfolio_table_{year_of_data}.csv'
+bw_result_file_all_years = f'B/W_portfolio_table_all_years.csv'
+bw_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{bw_result_file_single_year}'
+
+#4.B.5 Big-Medium
+bm_result_file_single_year = f'B/M_portfolio_table_{year_of_data}.csv'
+bm_result_file_all_year = f'B/M_portfolio_table_all_years.csv'
+bm_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{bm_result_file_single_year}'
+
+#4.B.6 Big-Losers
+bl_result_file_single_year = f'B/L_portfolio_table_{year_of_data}.csv'
+bl_result_file_all_years = f'B/L_portfolio_table_all_years.csv'
+bl_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{bl_result_file_single_year}'
+
+#4.B.7 Labeling file
+all_regressions_result_file = f'all_regressions_result_table_{year_of_data}.csv'
+all_regressions_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Hilfstabellen/Regressionsportfolios/{all_regressions_result_file}'
+
+
+#5. Result lists for regression portfolios
+sw_result_list = []
+sm_result_list = []
+sl_result_list = []
+bw_result_list = []
+bm_result_list = []
+bl_result_list = []
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Portfolio functions
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Sector weighting function
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the portfolio weight of a single sector. Each sector is equally weighted and the calculation follows the
+#method 1/n to equally weight all sectors.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_column = name of the column of the data table that contains the name of the corresponding sector of a stock
+
+#Output:
+# sector_weight = sector weight of a company
+
+def sector_weighting(portfolio_file_name, sector_column):
+  number_of_sectors = portfolio_file_name[sector_column].nunique()                                                                            #Calculation of the number of sectors
+  sector_weight = 1 / number_of_sectors                                                                                                       #Calculation of the weight of each sector (equally weighted)
+  return sector_weight
+
+
+# b. Stock weighting function (start weight)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the start weight of a stock. The start weight is calculated as the equal weight of each stock within
+#a single sector. Because all sectors contain three stocks, the start weight of all stocks is one third.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_column = name of the column of the data table that contains the name of the corresponding sector of a stock
+
+#Output:
+# sector_weight = stock start weight of a stock (within its own sector)
+
+def stock_weighting_start(portfolio_file_name, sector_column):
+  number_of_stocks = portfolio_file_name.groupby(sector_column)[sector_column].transform('count')                                              #Calculation of the number of stocks in each sector
+  stock_weight = 1 / number_of_stocks                                                                                                          #Calculation of the weight of each stock (equally weighted)
+  return stock_weight
+
+
+# c. Start weighting function (start weight of a single stock)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the start weight of a stock as the product of the sector weight and start weight of a company in its
+#sector.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# sector_weight_column = name of the column of the data table that contains the result of the sector weight function
+# stock_weight_column = name of the column of the data table that contains the result of the stock start weighting function
+
+#Output:
+# start_weight = stock start weight of a company (within the whole portfolio)
+
+def start_weighting(portfolio_file_name, sector_weight_column, stock_weight_column):
+  start_weight = portfolio_file_name[sector_weight_column] * portfolio_file_name[stock_weight_column]                                          #Calculation of the start weight of a single stock as the product of a sector and stock weight
+  return start_weight
+
+
+# d. Start number of shares (for every new rebalancing frequency)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the number of shares of a stock which are necessary to capture the defined stock weight in the portfolio.
+#For this purpose, this function first calculates the monetary proportion of a stock in a portfolio, assuming a monetary value of 100 of the
+#portfolio (i. e., if a stock has a weight of 5% its proportion to the portfolio is 5 monetary units). In the calculation of the portfolio return,
+#it is assumed that the calculated number of shares are bought at the beginning of each rebalancing frequency and are held for the whole period.
+
+#Input:
+#Four arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# start_weight_column = name of the column of the data table that contains the result of the start weight function
+# start_stock_price_column = name of the column of the data table that contains the start price of each stock at the beginning of a
+#                            rebalancing frequency (last price of June of year t)
+# start_value_portfolio = the assumed start value of a portfolio with 100 monetary units
+
+#Output:
+# number_of_shares = number of shares of a company (at the beginning of a rebalancing frequency)
+
+def numbers_of_shares(file_name_after_merge, start_weight_column, start_stock_price_column, start_value_portfolio=100):                        #The start value of a portfolio is equal to 100 monetary units
+  portion_of_portfolio = start_value_portfolio * file_name_after_merge[start_weight_column]                                                    #Calculation of the portion in a portfolio for every stock
+  number_of_shares = portion_of_portfolio / file_name_after_merge[start_stock_price_column]                                                    #Calculation of the number of shares as the quotient of the proportion of a stock in a portfolio and the stock price at the beginning of a rebalancing frequency (last price of June of year t)
+  return number_of_shares
+
+
+# e. Portion of a stock (this function depends on the month: if it is the first month of a rebalancing frequency)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the monetary portion of a company based on the bought number of shares at the beginning of a
+#rebalancing frequency and its current stock price.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# number_of_shares_column = name of the column of the data table that contains the result of the number of shares function
+# stock_price_column = name of the column of the data table that contains the current price of each stock
+
+#Output:
+# start_weight = stock start weight of a company (within the whole portfolio)
+
+def stock_portion(file_name_after_merge, number_of_shares_column, stock_price_column):
+  stock_portion = file_name_after_merge[number_of_shares_column] * file_name_after_merge[stock_price_column]                                   #Calculates the protion of a stock (as the product of number of shares and the stock price at the beginning of a rebalancing frequency)
+  return stock_portion
+
+
+# f. Stock weighting function (dynamic weight during a rebalancing frequency of a single stock)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the current stock weight of each stock in the portfolio at the end of a month. It is the quotient of
+#the stock portion divided by the sum of all stock portions.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# stock_portion_column = name of the column of the data table that contains the result of the stock portion function
+# monthly_sum_stock_portion_column = name of the column of the data table that contains the sum of all stock portions
+
+#Output:
+# dynamic_weight = current stock weight of each stock in the portfolio at the end of a month
+
+def dynamic_stock_weighting(file_name_after_merge, stock_portion_column, monthly_sum_stock_portion_column):
+  dynamic_weight = file_name_after_merge[stock_portion_column] / file_name_after_merge[monthly_sum_stock_portion_column]                       #Calculates the dynamic weight of a stock due to its price fluctuation during a rebalancing period as the quotient of the stock portion and the sum of all stock portions of a single month (Note: in the first month, the sum of all stock portions has to be equal to 100).
+  return dynamic_weight
+
+
+# g. Current weight
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the current stock weight of each stock in the portfolio at the beginning of a month. This function
+#copies the dynamic weight (i. e., current weight at the end of the prior month) into a new column as the current weight at the beginning
+#of a month. In the case that the dynamic weight is not calculated for a month (i. e., the first month of every rebalancing frequency), the start
+#weight of the stock is used.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# instrument_column = name of the column of the data table that contains the name of the instrument (LSEG ticker)
+# dynamic_weight_column = name of the column of the data table that contains the result of the dynamic weight function
+# start_weight_column = name of the column of the data table that contains the result of the start weight function
+
+#Output:
+# current_weight = current stock weight of each stock in the portfolio at the beginning of a month
+
+def current_portfolio_weight(file_name_after_merge, instrument_column, dynamic_weight_column, start_weight_column):
+    previous_month_weight = file_name_after_merge.groupby(instrument_column)[dynamic_weight_column].shift(1)                                    #Retrieves the dynamic weight of the stock of the previous month
+    current_weight = previous_month_weight.fillna(file_name_after_merge[start_weight_column])                                                   #If the dynamic weight column is empty then the current weight is the start weight. Otherwise it is the dynamic weight of the previous month
+    return current_weight
+
+
+# h. Monthly portfolio return
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the monthly portfolio returns as the sum of the weighted monthly returns of all included
+#stocks in the specific portfolio.
+
+#Input:
+#Three arguments are necessary:
+# file_name_after_merge = name of the variable that contains the portfolio and monthly return data
+# return_column = name of the column of the data table that contains the monthly stock return
+# current_weight_column = name of the column of the data table that contains the result of the current weight function
+
+#Output:
+# monthly_portfolio_return = monthly portfolio return
+
+def portfolio_return_monthly(file_name_after_merge, return_column, current_weight_column):
+  weighted_return = file_name_after_merge[return_column] * file_name_after_merge[current_weight_column]                                                      #Calculation of the weighted return of each stock
+  monthly_portfolio_return = weighted_return.groupby([file_name_after_merge['Year_current_year'], file_name_after_merge['Month']]).transform('sum')          #Calculation of the sum of all weighted returns of a single month
+  return monthly_portfolio_return
+
+
+# i. Market capitalisation
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function retrieves the market capitalisation column from the data table.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio and monthly return data
+# market_cap_column = name of the column of the data table that contains the market capitalisation
+
+#Output:
+# market_cap = market capitalisation of the stock
+
+def market_capitalisation(portfolio_file_name, stock_price_column, number_of_shares_column):
+  market_cap = portfolio_file_name[stock_price_column] * portfolio_file_name[number_of_shares_column]
+  return market_cap
+
+
+# j. Momentum
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the momentum of a stock as its geometric eleven-month total return lagged one month (Carhart, 1997, p. 61).
+#Note that this function calculates the return of a specific time period (in this purpose for a time period of eleven months).
+#Before this function can be used it is necessary to create a data table that only consists of the time period which shall be calculated.
+#Otherwise this function would calculate the overall time period that contains the used data table.
+
+#Input:
+#Three arguments are necessary:
+# file_name_wml_table = name of the variable that contains the portfolio and monthly return data
+# instrument_column = name of the column of the data table that contains the instrument name of each stock
+# monthly_return_column = name of the column of the data table that contains the monthly returns of a stock
+
+#Output:
+# momentum_table = data table that contains the calculated momentum
+
+def momentum(file_name_wml_table, instrument_column, monthly_return_column):
+  file_name_wml_table['return_factor'] = file_name_wml_table[monthly_return_column] + 1                                                            #Calculation of the monthly return factor of a stock.
+  momentum_table = file_name_wml_table.groupby(instrument_column)['return_factor'].prod() - 1                                                      #Creating a new variable for the geometric portfolio return of the stock in a specific time period
+  momentum_table = momentum_table.reset_index(name='momentum')                                                                                     #Creating a normal data table so the output of this function can be used for further calculations without any changes
+  return momentum_table
+
+
+# k. SMB risk premium
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the SMB premium as the average difference between the small stock portfolios and the big stock portfolios
+#(Fama & French, 1993, p. 7 f.).
+
+#Input:
+#Seven arguments are necessary:
+# regression_table = name of the variable that contains the portfolio and monthly return data
+# monthly_sl_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the small cap. stocks in the lower momentum deciles (bottom thirty percent)
+# monthly_sm_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the small cap. stocks in the medium momentum deciles (middle forty percent)
+# monthly_sw_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the small cap. stocks in the upper momentum deciles (upper thirty percent)
+# monthly_bl_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the big cap. stocks in the lower momentum deciles (bottom thirty percent)
+# monthly_bm_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the big cap. stocks in the medium momentum deciles (middle forty percent)
+# monthly_bw_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the big cap. stocks in the upper momentum deciles (upper thirty percent)
+
+#Output:
+# smb_riskpremium = monthly SMB premium
+
+def smb_riskpremium(regression_table, monthly_sl_portfolio_return_column, monthly_sm_portfolio_return_column, monthly_sw_portfolio_return_column, monthly_bl_portfolio_return_column, monthly_bm_portfolio_return_column, monthly_bw_portfolio_return_column):
+  smb_riskpremium = ((regression_table[monthly_sl_portfolio_return_column] + regression_table[monthly_sm_portfolio_return_column] + regression_table[monthly_sw_portfolio_return_column]) / 3) - ((regression_table[monthly_bl_portfolio_return_column] + regression_table[monthly_bm_portfolio_return_column] + regression_table[monthly_bw_portfolio_return_column]) / 3)
+  return smb_riskpremium
+
+
+# l. WML risk premium
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the WML premium as the average difference between the winner stock portfolios (upper momentum deciles) and 
+#the loser stock portfolios (lower momentum deciles) based on a big and a small stock portfolio (Carhart, 1997, p. 61 f.; Fama & French, 1993, p. 7 f.).
+#The WML portfolio is a substitute for the HML premium due to the reason that in this empirical study a value factor is tested.
+
+#Input:
+#Five arguments are necessary:
+# regression_table = name of the variable that contains the portfolio and monthly return data
+# monthly_sl_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the small cap. stocks in the lower momentum deciles (bottom thirty percent)
+# monthly_sw_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the small cap. stocks in the upper momentum deciles (upper thirty percent)
+# monthly_bl_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the big cap. stocks in the lower momentum deciles (bottom thirty percent)
+# monthly_bw_portfolio_return_column = name of the column of the data table that contains the monthly portfolio return of the big cap. stocks in the upper momentum deciles (upper thirty percent)
+
+#Output:
+# swml_riskpremium = monthly WML premium
+
+
+def wml_riskpremium(regression_table, monthly_sw_portfolio_return_column, monthly_bw_portfolio_return_column, monthly_sl_portfolio_return_column, monthly_bl_portfolio_return_column):
+  wml_riskpremium = ((regression_table[monthly_sw_portfolio_return_column] + regression_table[monthly_bw_portfolio_return_column]) / 2) - ((regression_table[monthly_sl_portfolio_return_column] + regression_table[monthly_bl_portfolio_return_column]) / 2)
+  return wml_riskpremium
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Calculation of market risk premium (MKT)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================\n\n')
+
+print(f'Processing MKT riskpremiuim')
+
+#1. Retrieving data tables
+#1.A Benchmark table
+benchmark_file_mkt = pd.read_csv(file_path_benchmark)
+benchmark_file_mkt_copy = benchmark_file_mkt.copy()
+
+#1.B Riskfree rate table
+riskfree_file = pd.read_csv(file_path_riskfree_rate)
+riskfree_file_copy = riskfree_file.copy()
+
+#2. Creating a new data table which merges both tables into one
+mkt_portfolio_table = pd.merge(
+    benchmark_file_mkt_copy,
+    riskfree_file_copy,
+    on=['Year', 'Month'],
+    how='left'
+)
+
+#3. Calculating the risk premium (benchmark return minus risk-free rate)
+mkt_portfolio_table['MKT_Riskpremium'] = mkt_portfolio_table['monthly_portfolio_return'] - mkt_portfolio_table['monthly_Riskfree_rate']
+
+#4. Renaming the column 'Rebalancing_Jahr_x' (switched name due to the merging function) into 'Rebalancing_Jahr'
+mkt_portfolio_table.rename(columns={'Rebalancing_Jahr_x': 'Rebalancing_Jahr'}, inplace=True)
+
+#5. Calculation of the time series risk premium
+mkt_portfolio_table = mkt_portfolio_table.sort_values(by=['Year', 'Month'])
+mkt_portfolio_table['MKT_Riskpremium_factor'] = mkt_portfolio_table['MKT_Riskpremium'] + 1
+mkt_portfolio_table['MKT_Time_series_Riskpremium'] = mkt_portfolio_table['MKT_Riskpremium_factor'].cumprod()
+mkt_portfolio_table['MKT_Time_series_Riskpremium'] = mkt_portfolio_table['MKT_Time_series_Riskpremium'] - 1
+
+#6. Reordering the columns of the data table in the correct order
+result_return_data_file_column_names = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'monthly_Riskfree_rate', 'MKT_Riskpremium', 'MKT_Riskpremium_factor', 'MKT_Time_series_Riskpremium']
+
+#7. Creating the result table
+mkt_portfolio_table_result = mkt_portfolio_table[result_return_data_file_column_names].copy()
+
+#8. Storing the result table
+mkt_portfolio_table_result.to_csv(mkt_result_file_path, index=False)
+
+print(f'Processing MKT riskpremiuim was successful')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Calculation of risk premium (SMB & WML)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Calculation of single year tables
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================')
+
+print(f'-------------------- Start processing single year regression portfolio tables --------------------\n')
+
+while year_of_data <= end_year:
+  print(f'Processing year: {year_of_data}')
+
+  #1. File names and paths for retrieving the necessary files
+  #1.A Companies with all required data
+  file_name_benchmark_portfolio = f'clean_data_table_{year_of_data}.csv'
+  file_path_benchmark_portfolio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_benchmark_portfolio}'
+
+  #1.B Stock price and return data - current year
+  file_name_stock_price_data_current_year = f'B_return_data_{year_of_data}.csv'
+  file_path_stock_price_data_current_year = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data_current_year}'
+
+  #1.C Stock price and return data - previous year
+  previous_year = year_of_data - 1
+  file_name_stock_price_data_previous_year = f'B_return_data_{year_of_data}_VORJAHR.csv'
+  file_path_stock_price_data_previous_year = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_stock_price_data_previous_year}'
+
+
+  #2. Retrieving the data tables
+  #2.A Benchmark portfolio
+  portfolio_construction = pd.read_csv(file_path_benchmark_portfolio, sep=',')
+  portfolio_construction_copy = portfolio_construction.copy()
+
+  #2.B Stock price and return data - current year
+  stock_price_data_file_current_year = pd.read_csv(file_path_stock_price_data_current_year, sep=',')
+  stock_price_data_file_current_year_copy = stock_price_data_file_current_year.copy()
+
+  #2.C Stock price and return data - previous year
+  stock_price_data_file_previous_year = pd.read_csv(file_path_stock_price_data_previous_year, sep=',')
+  stock_price_data_file_previous_year_copy = stock_price_data_file_previous_year.copy()
+
+
+  #3. Merging of the tables 'portfolio construction' and 'stock price and return data'
+  #3.B Defining date column
+  #Current year
+  stock_price_data_file_current_year_copy['Datum_Monatsende'] = pd.to_datetime(stock_price_data_file_current_year_copy['Datum_Monatsende'], dayfirst=True)
+  stock_price_data_file_current_year_copy['Year_current_year'] = stock_price_data_file_current_year_copy['Datum_Monatsende'].dt.year
+  #Previous year
+  stock_price_data_file_previous_year_copy['Datum_Monatsende'] = pd.to_datetime(stock_price_data_file_previous_year_copy['Datum_Monatsende'], dayfirst=True)
+  stock_price_data_file_previous_year_copy['Year_previous_year'] = stock_price_data_file_previous_year_copy['Datum_Monatsende'].dt.year
+
+  #3.C.1 Adding a proxy column for the merging function to avoid duplications during the merge
+  stock_price_data_file_previous_year_copy['Year_current_year'] = stock_price_data_file_previous_year_copy['Year_previous_year'] + 1
+
+  #3.C.2 Merging data tables
+  #Current year
+  portfolio_riskpremium_table_1 = pd.merge(portfolio_construction_copy, stock_price_data_file_current_year_copy, how='left', on=['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor'])
+  #Previous year
+  portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_1, stock_price_data_file_previous_year_copy, how='left', on=['Instrument', 'Year_current_year', 'Month', 'Unternehmensname', 'GICS_Sektor'])
+
+  #3.D Renaming column names
+  portfolio_riskpremium_table_2.rename(columns={'Kurs_x': 'Kurs_current_year', 'Kurs_y': 'Kurs_previous_year', 'Rebalancing_Jahr_x': 'Rebalancing_Jahr', 'Datum_Monatsende_x': 'Datum_Monatsende_current_year', 'Kurs_Datum_x': 'Kurs_Datum_current_year', 'Stock_price_2_x': 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_x': 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_x': 'Return_monthly_current_year', 'Rebalancing_Jahr_y': 'Rebalancing_Jahr_previous_year'}, inplace=True)
+
+
+  #4. Calculation of Size and WML metric
+  #4.A Size metric (market capitalisation)
+  start_price_table_marketcap = stock_price_data_file_current_year_copy[
+      (stock_price_data_file_current_year_copy['Month'] == 6) &
+      (stock_price_data_file_current_year_copy['Year_current_year'] == year_of_data)
+      ][['Instrument', 'Kurs']].rename(columns={'Kurs': 'start_price'}).drop_duplicates(subset=['Instrument'])
+
+  #4.A.2 Merging the extracted price data into the portfolio construction table
+  portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_2, start_price_table_marketcap, on='Instrument', how='left')
+
+  #4.A.3 Calculation of market capitalisation
+  portfolio_riskpremium_table_2['marketcapitalisation'] = market_capitalisation(portfolio_file_name=portfolio_riskpremium_table_2, stock_price_column='start_price', number_of_shares_column='Aktien_ausstehend')
+
+  #4.B WML metric (momentum)
+  #4.B.1 Extracting the eleven-month return time periode (july prior year to may current year)
+  momentum_window = stock_price_data_file_previous_year_copy[
+    ((stock_price_data_file_previous_year_copy['Year_previous_year'] == previous_year) & (stock_price_data_file_previous_year_copy['Month'] > 6)) |
+    ((stock_price_data_file_previous_year_copy['Year_previous_year'] == year_of_data) & (stock_price_data_file_previous_year_copy['Month'] <= 5))
+    ].copy()
+
+  #4.B.2 Calculation of momentum
+  #Note: the calculation is performed through the momentum table that is created with the previous year data table, so all columns that are called in this function do have their original names like in the retrieved data table of the previous year stock price data table.
+  momentum_table = momentum(file_name_wml_table=momentum_window, instrument_column='Instrument', monthly_return_column='Return_monthly')
+
+  #4.B.3 Merging the momentum data into the portfolio construction table
+  portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_2, momentum_table, on='Instrument', how='left')
+
+
+  #5. Exclusion of unnecessary columns and reorganising of all columns (old columns: 'price_t-12', 'price_t-1', )
+  necessary_columns = ['Rebalancing_Jahr', 'Rebalancing_Jahr_previous_year', 'Datum_Monatsende_current_year', 'Year_current_year', 'Year_previous_year', 'Month', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Kurs_30_06', 'Aktien_ausstehend', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_current_year', 'Kurs_previous_year', 'start_price', 'marketcapitalisation', 'momentum']
+  portfolio_riskpremium_table_2 = portfolio_riskpremium_table_2[necessary_columns]
+
+
+  #6. Creating factor regression portfolios
+  #6.A Creating a table which consists of all stocks a single time
+  temporary_riskpremium_calc_table = portfolio_riskpremium_table_2.drop_duplicates(subset=['Instrument']).copy()
+
+  #6.B Preparation of portfolio table formation
+  #6.B.1 Calculation of the size median
+  size_median = temporary_riskpremium_calc_table['marketcapitalisation'].median()
+
+  #6.B.2 Calculation of the momentum percentiles
+  mom_30 = temporary_riskpremium_calc_table['momentum'].quantile(0.30)
+  mom_70 = temporary_riskpremium_calc_table['momentum'].quantile(0.70)
+
+  #6.B.2 Size-Group assignment (Big: 'B' / Small: 'S')
+  #Note: The Group of big companies consists of all companies whose market capitalisation is equal to or bigger than the calculated median market capitalisation
+  #Note: The Group of small companies consists of all companies whose market capitalisation is less than the calculated median market capitalisation
+  #Note: This code row is eqaul to an else-if-function: 'temporary_riskpremium_calc_table['marketcapitalisation'] >= size_median' is the condition, 'B' is the result if the condition is true, and 'S' is the result if the condition is false
+  temporary_riskpremium_calc_table['Size_Group'] = np.where(temporary_riskpremium_calc_table['marketcapitalisation'] >= size_median, 'B', 'S')
+
+  #6.B.3 Momentum-Group assignment (Winners: 'W' / Medium: 'M' / Losers: 'L')
+  #Note: The Group of winner companies consists of all companies whose momentum is in the upper 30 percentile
+  #Note: The Group of medium companies consists of all companies whose momentum is between the upper and lower 30 percentile
+  #Note: The Group of loser companies consists of all companies whose momentum is in the lower 30 percentile
+  #Note: This code row is eqaul to an else-if-function: 'conditions_mom' is the condition, 'choices_mom' are the possible result choices. The np.select function returns the first choice whose condition states true.
+  momentum_portfolio_conditions = [
+      (temporary_riskpremium_calc_table['momentum'] >= mom_70),
+      (temporary_riskpremium_calc_table['momentum'] < mom_70) & (temporary_riskpremium_calc_table['momentum'] > mom_30),
+      (temporary_riskpremium_calc_table['momentum'] <= mom_30)
+  ]
+  momentum_portfolio_choices = ['W', 'M', 'L']
+  temporary_riskpremium_calc_table['Momentum_Group'] = np.select(momentum_portfolio_conditions, momentum_portfolio_choices, default='NaN')
+
+  #6.B.4 Creating a factor regression portfolio column
+  temporary_riskpremium_calc_table['Factor_regression_portfolio'] = temporary_riskpremium_calc_table['Size_Group'] + '_' + temporary_riskpremium_calc_table['Momentum_Group']
+
+
+  #7. Merging the factor regression portfolio column on the actual portfolio table
+  portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_2, temporary_riskpremium_calc_table[['Instrument', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio']], on='Instrument', how='left')
+
+
+  #8. Storing whole table with regression factor portfolio label
+  all_regressions_result_file = f'all_regressions_result_table_{year_of_data}.csv'
+  all_regressions_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/single_year/{all_regressions_result_file}'
+  portfolio_riskpremium_table_2.to_csv(all_regressions_result_file_path, index=False)
+
+
+  #9. Creating the factor regression portfolios
+  #9.A Defining all possible regression portfolios
+  factor_regression_portfolio = ['S_W', 'S_M', 'S_L', 'B_W', 'B_M', 'B_L']
+
+  #9.B Starting a loop to calculate all six regression portfolios and their portfolio information (equally weighted)
+  for regression_portfolio in factor_regression_portfolio:
+    print(f'Processing regression portfolio: {regression_portfolio}')
+
+    #9.B.1 Defining a new table with all stocks belonging to one specific regression portfolio
+    current_regression_portfolio = portfolio_riskpremium_table_2[portfolio_riskpremium_table_2['Factor_regression_portfolio'] == regression_portfolio].copy()
+    current_regression_portfolio = current_regression_portfolio.sort_values(by=['Instrument', 'Year_current_year', 'Month'])
+
+    #9.B.2 Shortening of the start regression table to fewer columns to avoid problems in the merge after the first three calculations
+    necessary_columns_for_calculation = ['Rebalancing_Jahr', 'Rebalancing_Jahr_previous_year', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio']
+    start_regression_portfolio = current_regression_portfolio[necessary_columns_for_calculation].drop_duplicates(subset=['Instrument']).copy()
+
+    #9.B.3 Portfolio calculation
+    #9.B.3.1 Calculation of the sector weight
+    #Note: due to the reason that we only use nine of the eleven GICS sectors, the smallest result should be in all cells: 1/9; but note that it is indeed possible in these regression portfolios that a single portfolio can always contain 
+    #fewer than this amount of sectors. This is due to the reason that a single regression portfolio does not necessarily contain all 9 remaining sectors in case that a sector does not have any stocks that are contained in this specific 
+    #regression portfolio (for instance a sector that only contains stocks that are bigger than the median market capitalisation).
+    start_regression_portfolio['sector_weight'] = sector_weighting(portfolio_file_name=start_regression_portfolio, sector_column='GICS_Sektor')
+
+    #9.B.3.2 Calculation of the stock weight
+    #Note: in this calculation the stocks in each sector are equally weighted, thus the sum of the stock weights in each sector is equal to 1/9 of the whole portfolio
+    start_regression_portfolio['stock_weight'] = stock_weighting_start(portfolio_file_name=start_regression_portfolio, sector_column='GICS_Sektor')
+
+    #9.B.3.3 Calculation of the start weight (the start weight is the weight of a single stock in comparison to the whole portfolio)
+    #Note: All stocks in a sector should have the same start weight
+    start_regression_portfolio['start_weight'] = start_weighting(portfolio_file_name=start_regression_portfolio, sector_weight_column='sector_weight', stock_weight_column='stock_weight')
+
+
+    #9.B.3.4 Merging of the tables 'start_regression_portfolio' and 'regression_portfolio'
+    #Note: for better understanding the portfolio is called in the following steps 'portfolio_table'
+    portfolio_table = pd.merge(start_regression_portfolio, current_regression_portfolio, how='left', on=['Rebalancing_Jahr', 'Rebalancing_Jahr_previous_year', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio'])
+
+
+    #9.B.3.5 Creating a column with the start price of each stock in the portfolio
+    #Note: every rebalancing frequency starts with the month 6 (the last month of the previous rebalancing frequence)
+    start_price_column = portfolio_table[(portfolio_table['Month'] == 6) & (portfolio_table['Year_current_year'] == year_of_data)][['Instrument', 'Kurs_current_year']].rename(columns={'Kurs_current_year': 'start_price_calc'}).drop_duplicates(subset=['Instrument'])
+    portfolio_table = pd.merge(portfolio_table, start_price_column, on='Instrument', how='left')
+
+    #9.B.3.6 Calculation of the number of shares
+    #Note: to calculate the number of shares for every stock the portion of a stock is calculated on the basis of a start value of the portfolio of 100 monetary units
+    portfolio_table['Number_of_shares'] = numbers_of_shares(file_name_after_merge=portfolio_table, start_weight_column='start_weight', start_stock_price_column='start_price_calc', start_value_portfolio=100)
+
+    #9.B.3.7 Calculation of the stock portion
+    portfolio_table['stock_portion'] = stock_portion(file_name_after_merge=portfolio_table, number_of_shares_column='Number_of_shares', stock_price_column='Kurs_current_year')
+
+    #9.B.3.8 Creating a column with the sum of all stock portions for each month
+    monthly_sum_stock_portion = portfolio_table.groupby(['Year_current_year', 'Month'])['stock_portion'].transform('sum')
+    portfolio_table['monthly_sum_stock_portion'] = monthly_sum_stock_portion
+
+    #9.B.3.9 Calculation of the dynamic weight of a stock during a rebalancing frequency
+    #Note: The weight of a stock fluctuates during a rebalancing frequency because of the change of its prices
+    #Note: The dynamic weight of a stock in the first month should be equal to its start weight
+    portfolio_table['dynamic_weight'] = dynamic_stock_weighting(file_name_after_merge=portfolio_table, stock_portion_column='stock_portion', monthly_sum_stock_portion_column='monthly_sum_stock_portion')
+
+    #9.B.3.10 Setting the current stock weight
+    #Note: the current stock weight is the weight of the stock at the end of the previous month
+    #9.B.3.10.1 Calculation of the current stock weight
+    portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year_current_year', 'Month'])
+    portfolio_table['current_weight'] = current_portfolio_weight(file_name_after_merge=portfolio_table, instrument_column='Instrument', dynamic_weight_column='dynamic_weight', start_weight_column='start_weight')
+
+    #9.B.3.10.2 Correction of the current stock weight
+    #Note: in the case that a stock leaves the index there will be no stock that replaces that stock. This would lead to one month of not 100% investment quote.
+    #To correct that and hold on an assumed 100% investment quote: The current stock weights are summed up and all current weights will be divided by that sum so that the current weight will be 100% in sum again.
+    #To do so, the table is grouped by month and year.
+    monthly_weight_sum = portfolio_table.groupby(['Year_current_year', 'Month'])['current_weight'].transform('sum')
+    portfolio_table['current_weight'] = portfolio_table['current_weight'] / monthly_weight_sum
+
+    #9.B.3.11 Calculation of the monthly portfolio return
+    #Note: The monthly portfolio return is the sum of the weighted stock returns of the portfolio
+    portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year_current_year', 'Month'])
+    portfolio_table['monthly_portfolio_return'] = portfolio_return_monthly(file_name_after_merge=portfolio_table, return_column='Return_monthly_current_year', current_weight_column='current_weight')
+
+    #9.B.3.12 Calculation of the time series return of the portfolio
+    portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year_current_year', 'Month'])
+    portfolio_table['return_factor'] = portfolio_table['monthly_portfolio_return'] + 1
+    temporary_table_time_series = portfolio_table[['Year_current_year', 'Month', 'return_factor']].drop_duplicates(subset=['Year_current_year', 'Month']).copy()
+    temporary_table_time_series = temporary_table_time_series.sort_values(by=['Year_current_year', 'Month'])
+    temporary_table_time_series['time_series_portfolio_return'] = temporary_table_time_series['return_factor'].cumprod() - 1
+    portfolio_table = pd.merge(
+        portfolio_table,
+        temporary_table_time_series[['Year_current_year', 'Month', 'time_series_portfolio_return']],
+        on=['Year_current_year', 'Month'],
+        how='left'
+    )
+   
+
+    #10. Reorganising the order of the columns (old columns: 'price_t-12', 'price_t-1', )
+    columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Instrument', 'Unternehmensname', 'Aktien_ausstehend', 'GICS_Sektor', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_current_year', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return', 'start_price', 'marketcapitalisation', 'momentum', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio']
+    portfolio_table = portfolio_table[columns_order_result_table]
+
+
+    #11. Sorting of the result table
+    portfolio_table = portfolio_table.sort_values(by=['Year_current_year', 'Month', 'Instrument'])
+
+
+    #12. Storing of single year tables
+    result_file_single_year = f'{regression_portfolio}_riskpremium_table_{year_of_data}.csv'
+    result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/single_year/{result_file_single_year}'
+    portfolio_table.to_csv(result_file_path, index=False)
+
+
+    #13.B Storing yearly tables for further calculation
+    #13.B.1 Creating a copy of the portfolio table
+    portfolio_table_copy = portfolio_table.copy()
+
+    #13.B.2 Reorganising the columns
+    columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio',  'Return_monthly_current_year', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+    portfolio_table_copy = portfolio_table[columns_further_calculation].copy()
+
+    #13.B.3 Shortening of the table so every month is a single row
+    portfolio_table_copy = portfolio_table_copy.drop_duplicates(subset=['Year_current_year', 'Month'])
+
+    #13.B.4 Sorting the table for year and month
+    portfolio_table_copy = portfolio_table_copy.sort_values(by=['Year_current_year', 'Month'])
+
+    #13.B.C Storing the calculation table
+    file_name_result_further_calculation = f'{regression_portfolio}_riskpremium_table_further_calculation_{year_of_data}.csv'
+    file_path_result_further_calculation = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/single_year/{file_name_result_further_calculation}'
+    portfolio_table_copy.to_csv(file_path_result_further_calculation, index=False)
+
+    print(f'Processing regression portfolio: {regression_portfolio} successful')
+
+  print(f'Processing year: {year_of_data} successful\n')
+  
+  #Update year
+  year_of_data += 1
+
+print(f'\n-------------------- Processing of all single years successful --------------------')
+
+
+# b. calculation of all-years table
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================')
+
+print(f'\n-------------------- Processing of ten years tables --------------------')
+
+factor_regression_portfolio = ['S_W', 'S_M', 'S_L', 'B_W', 'B_M', 'B_L']
+
+for regression_portfolio in factor_regression_portfolio:
+  print(f'\n-------------------- Processing regression portfolio: {regression_portfolio} --------------------')
+  year_of_data = start_year
+
+  while year_of_data <= end_year:
+    print(f'Retreiving year: {year_of_data}')
+
+    #1. Setting of portfolio data
+    file_name_regression_portfolio = f'{regression_portfolio}_riskpremium_table_further_calculation_{year_of_data}.csv'
+    file_path_regression_portfolio = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/single_year/{file_name_regression_portfolio}'
+
+
+    #2. Retrieving portfolio data
+    portfolio_data_table_single_year = pd.read_csv(file_path_regression_portfolio)
+    portfolio_data_table_single_year_copy = portfolio_data_table_single_year.copy()
+
+
+    #3. Preparation of single year lists for further calculation
+    #Note: The first row of a table is the last one of the previous table, but without the actual portfolio returns, so it's erased from each table.
+    if year_of_data > start_year:
+      portfolio_data_table_single_year_copy = portfolio_data_table_single_year_copy.iloc[1:]
+
+
+    #4. Adding the single year of portfolio data to a result list for further calculation
+    if regression_portfolio == 'S_W':
+      sw_result_list.append(portfolio_data_table_single_year_copy)
+    elif regression_portfolio == 'S_M':
+      sm_result_list.append(portfolio_data_table_single_year_copy)
+    elif regression_portfolio == 'S_L':
+      sl_result_list.append(portfolio_data_table_single_year_copy)
+    elif regression_portfolio == 'B_W':
+      bw_result_list.append(portfolio_data_table_single_year_copy)
+    elif regression_portfolio == 'B_M':
+      bm_result_list.append(portfolio_data_table_single_year_copy)
+    elif regression_portfolio == 'B_L':
+      bl_result_list.append(portfolio_data_table_single_year_copy)
+    else:
+      print(f'Wrong regression portfolio: {regression_portfolio}')
+
+    print(f'Year {year_of_data} is successfully added to result lists\n')
+
+
+    #5. Updating current year
+    year_of_data += 1
+
+  print(f'-------------------- Processing regression portfolio: {regression_portfolio} successful --------------------')
+
+
+print(f'\n-------------------- All years are added to the result list --------------------')
+
+
+print(f'\n-------------------- Start creating the ten year table --------------------')
+
+factor_regression_portfolio = ['S_W', 'S_M', 'S_L', 'B_W', 'B_M', 'B_L']
+
+for regression_portfolio in factor_regression_portfolio:
+  print(f'\nProcessing regression portfolio: {regression_portfolio}')
+
+  #6. Adding all years to one table
+  #6.A Adding all years to one table
+  if regression_portfolio == 'S_W':
+    all_year_table = pd.concat(sw_result_list)
+  elif regression_portfolio == 'S_M':
+    all_year_table = pd.concat(sm_result_list)
+  elif regression_portfolio == 'S_L':
+    all_year_table = pd.concat(sl_result_list)
+  elif regression_portfolio == 'B_W':
+    all_year_table = pd.concat(bw_result_list)
+  elif regression_portfolio == 'B_M':
+    all_year_table = pd.concat(bm_result_list)
+  elif regression_portfolio == 'B_L':
+    all_year_table = pd.concat(bl_result_list)
+  else:
+    print(f'Wrong regression portfolio: {regression_portfolio}')
+
+  #6.B Sorting the ten year table for year and month
+  all_year_table = all_year_table.sort_values(by=['Year_current_year', 'Month'])
+
+
+  #7. Calculation of the compound return over all ten years
+  #7.A Creating a new column with the portfolio return factor of each month
+  all_year_table['return factor'] = all_year_table['monthly_portfolio_return'] + 1
+
+  #7.B Calculation of the time series return of all years
+  all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['return factor'].cumprod()
+  all_year_table['time_series_portfolio_return_all_ten_years'] = all_year_table['time_series_portfolio_return_all_ten_years'] - 1
+
+
+  #8. storing the ten year portfolio table
+  file_name_result_all_years = f'{regression_portfolio}_portfolio_table_all_years.csv'
+  file_path_result_all_years = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{file_name_result_all_years}'
+  all_year_table.to_csv(file_path_result_all_years, index=False)
+
+
+  print(f'Processing regression portfolio: {regression_portfolio} successful')
+
+print(f'Regression portfolios are successfully processed.')
+
+
+# c. Calculation of SMB and WML riskpremium
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================')
+
+print(f'\n-------------------- Processing of preperation for riskpremium calculation --------------------')
+
+#1. Setting, retrieving data files, and renaming the column 'monthly_portfolio_return' into a specified column name for each regression portfolio
+sw_portfolio_file_name = 'S_W_portfolio_table_all_years.csv'
+sw_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{sw_portfolio_file_name}'
+sw_portfolio_table = pd.read_csv(sw_portfolio_file_path)
+sw_portfolio_table_copy = sw_portfolio_table.copy()
+sw_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_sw_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_sw', 'time_series_portfolio_return': 'time_series_portfolio_return_sw', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_sw'}, inplace=True)
+sw_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_sw_portfolio', 'Factor_regression_portfolio_sw', 'time_series_portfolio_return_sw', 'time_series_portfolio_return_all_ten_years_sw']
+sw_portfolio_table_copy = sw_portfolio_table_copy[sw_portfolio_necessary_columns].copy()
+
+sm_portfolio_file_name = 'S_M_portfolio_table_all_years.csv'
+sm_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{sm_portfolio_file_name}'
+sm_portfolio_table = pd.read_csv(sm_portfolio_file_path)
+sm_portfolio_table_copy = sm_portfolio_table.copy()
+sm_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_sm_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_sm', 'time_series_portfolio_return': 'time_series_portfolio_return_sm', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_sm'}, inplace=True)
+sm_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_sm_portfolio', 'Factor_regression_portfolio_sm', 'time_series_portfolio_return_sm', 'time_series_portfolio_return_all_ten_years_sm']
+sm_portfolio_table_copy = sm_portfolio_table_copy[sm_portfolio_necessary_columns].copy()
+
+sl_portfolio_file_name = 'S_L_portfolio_table_all_years.csv'
+sl_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{sl_portfolio_file_name}'
+sl_portfolio_table = pd.read_csv(sl_portfolio_file_path)
+sl_portfolio_table_copy = sl_portfolio_table.copy()
+sl_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_sl_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_sl', 'time_series_portfolio_return': 'time_series_portfolio_return_sl', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_sl'}, inplace=True)
+sl_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_sl_portfolio', 'Factor_regression_portfolio_sl', 'time_series_portfolio_return_sl', 'time_series_portfolio_return_all_ten_years_sl']
+sl_portfolio_table_copy = sl_portfolio_table_copy[sl_portfolio_necessary_columns].copy()
+
+bw_portfolio_file_name = 'B_W_portfolio_table_all_years.csv'
+bw_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{bw_portfolio_file_name}'
+bw_portfolio_table = pd.read_csv(bw_portfolio_file_path)
+bw_portfolio_table_copy = bw_portfolio_table.copy()
+bw_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_bw_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_bw', 'time_series_portfolio_return': 'time_series_portfolio_return_bw', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_bw'}, inplace=True)
+bw_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_bw_portfolio', 'Factor_regression_portfolio_bw', 'time_series_portfolio_return_bw', 'time_series_portfolio_return_all_ten_years_bw']
+bw_portfolio_table_copy = bw_portfolio_table_copy[bw_portfolio_necessary_columns].copy()
+
+bm_portfolio_file_name = 'B_M_portfolio_table_all_years.csv'
+bm_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{bm_portfolio_file_name}'
+bm_portfolio_table = pd.read_csv(bm_portfolio_file_path)
+bm_portfolio_table_copy = bm_portfolio_table.copy()
+bm_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_bm_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_bm', 'time_series_portfolio_return': 'time_series_portfolio_return_bm', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_bm'}, inplace=True)
+bm_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_bm_portfolio', 'Factor_regression_portfolio_bm', 'time_series_portfolio_return_bm', 'time_series_portfolio_return_all_ten_years_bm']
+bm_portfolio_table_copy = bm_portfolio_table_copy[bm_portfolio_necessary_columns].copy()
+
+bl_portfolio_file_name = 'B_L_portfolio_table_all_years.csv'
+bl_portfolio_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Regressionsportfolios/{bl_portfolio_file_name}'
+bl_portfolio_table = pd.read_csv(bl_portfolio_file_path)
+bl_portfolio_table_copy = bl_portfolio_table.copy()
+bl_portfolio_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_bl_portfolio', 'Factor_regression_portfolio': 'Factor_regression_portfolio_bl', 'time_series_portfolio_return': 'time_series_portfolio_return_bl', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_bl'}, inplace=True)
+bl_portfolio_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'monthly_portfolio_return_bl_portfolio', 'Factor_regression_portfolio_bl', 'time_series_portfolio_return_bl', 'time_series_portfolio_return_all_ten_years_bl']
+bl_portfolio_table_copy = bl_portfolio_table_copy[bl_portfolio_necessary_columns].copy()
+
+
+#2. Merging of the six data tables to one table
+regression_portfolio_table_A = pd.merge(
+    sw_portfolio_table_copy,
+    sm_portfolio_table_copy,
+    how='left',
+    on=['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month']
+)
+
+regression_portfolio_table_B = pd.merge(
+    regression_portfolio_table_A,
+    sl_portfolio_table_copy,
+    how='left',
+    on=['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month']
+)
+
+regression_portfolio_table_C = pd.merge(
+    regression_portfolio_table_B,
+    bw_portfolio_table_copy,
+    how='left',
+    on=['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month']
+)
+
+regression_portfolio_table_D = pd.merge(
+    regression_portfolio_table_C,
+    bm_portfolio_table_copy,
+    how='left',
+    on=['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month']
+)
+
+regression_portfolio_table = pd.merge(
+    regression_portfolio_table_D,
+    bl_portfolio_table_copy,
+    how='left',
+    on=['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month']
+)
+
+#3. Reorganising all necessary columns
+#columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Factor_regression_portfolio_sw', 'Instrument_sw', 'Unternehmensname_sw', 'GICS_Sektor_sw', 'time_series_portfolio_return_sw', 'time_series_portfolio_return_all_ten_years_sw', 'Factor_regression_portfolio_sm', 'Instrument_sm', 'Unternehmensname_sm', 'GICS_Sektor_sm', 'time_series_portfolio_return_sm', 'time_series_portfolio_return_all_ten_years_sm', 'Factor_regression_portfolio_sl', 'Instrument_sl', 'Unternehmensname_sl', 'GICS_Sektor_sl', 'time_series_portfolio_return_sl', 'time_series_portfolio_return_all_ten_years_sl', 'Factor_regression_portfolio_bw', 'Instrument_bw', 'Unternehmensname_bw', 'GICS_Sektor_bw', 'time_series_portfolio_return_bw', 'time_series_portfolio_return_all_ten_years_bw', 'Factor_regression_portfolio_bm', 'Instrument_bm', 'Unternehmensname_bm', 'GICS_Sektor_bm', 'time_series_portfolio_return_bm', 'time_series_portfolio_return_all_ten_years_bm', 'Factor_regression_portfolio_bl', 'Instrument_bl', 'Unternehmensname_bl', 'GICS_Sektor_bl', 'time_series_portfolio_return_bl', 'time_series_portfolio_return_all_ten_years_bl']
+#regression_portfolio_table = regression_portfolio_table[columns_order_result_table].copy()
+
+
+print(f'\n-------------------- Processing of preperation for riskpremium calculation successful --------------------\n\n')
+
+print('Processing calculation of the SMB riskpremium as a column')
+
+#4. Calculation of the SMB risk premium as a column
+#4.A Calculation of the monthly SMB risk premium as a column
+regression_portfolio_table['SMB_Riskpremium_monthly'] = smb_riskpremium(
+    regression_table=regression_portfolio_table,
+    monthly_sl_portfolio_return_column='monthly_portfolio_return_sl_portfolio',
+    monthly_sm_portfolio_return_column='monthly_portfolio_return_sm_portfolio',
+    monthly_sw_portfolio_return_column='monthly_portfolio_return_sw_portfolio',
+    monthly_bl_portfolio_return_column='monthly_portfolio_return_bl_portfolio',
+    monthly_bm_portfolio_return_column='monthly_portfolio_return_bm_portfolio',
+    monthly_bw_portfolio_return_column='monthly_portfolio_return_bw_portfolio'
+)
+
+#4.B Calculation of the time series SMB risk premium
+regression_portfolio_table = regression_portfolio_table.sort_values(by=['Year_current_year', 'Month'])
+regression_portfolio_table['SMB_Riskpremium_factor'] = regression_portfolio_table['SMB_Riskpremium_monthly'] + 1
+regression_portfolio_table['SMB_Time_series_Riskpremium'] = regression_portfolio_table['SMB_Riskpremium_factor'].cumprod()
+regression_portfolio_table['SMB_Time_series_Riskpremium'] = regression_portfolio_table['SMB_Time_series_Riskpremium'] - 1
+
+print('Processing calculation of the SMB riskpremium as a column successful')
+
+print('Processing calculation of the WML riskpremium as a column')
+
+#5. Calculation of the WML ris kpremium as a column
+#5.A Calculation of the monthly WML risk premium as a column
+regression_portfolio_table['WML_Riskpremium_monthly'] = wml_riskpremium(
+    regression_table=regression_portfolio_table,
+    monthly_sw_portfolio_return_column='monthly_portfolio_return_sw_portfolio',
+    monthly_bw_portfolio_return_column='monthly_portfolio_return_bw_portfolio',
+    monthly_sl_portfolio_return_column='monthly_portfolio_return_sl_portfolio',
+    monthly_bl_portfolio_return_column='monthly_portfolio_return_bl_portfolio'
+)
+
+#5.B Calculation of the time series WML risk premium
+regression_portfolio_table = regression_portfolio_table.sort_values(by=['Year_current_year', 'Month'])
+regression_portfolio_table['WML_Riskpremium_factor'] = regression_portfolio_table['WML_Riskpremium_monthly'] + 1
+regression_portfolio_table['WML_Time_series_Riskpremium'] = regression_portfolio_table['WML_Riskpremium_factor'].cumprod()
+regression_portfolio_table['WML_Time_series_Riskpremium'] = regression_portfolio_table['WML_Time_series_Riskpremium'] - 1
+
+print('Processing calculation of the WML riskpremium as a column successful')
+
+
+#6. Reorganising all columns
+#6.A Column structure
+smb_wml_regression_portfolio_table_columns = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Factor_regression_portfolio_sw', 'monthly_portfolio_return_sw_portfolio', 'Factor_regression_portfolio_sm', 'monthly_portfolio_return_sm_portfolio', 'Factor_regression_portfolio_sl', 'monthly_portfolio_return_sl_portfolio', 'Factor_regression_portfolio_bw', 'monthly_portfolio_return_bw_portfolio', 'Factor_regression_portfolio_bm', 'monthly_portfolio_return_bm_portfolio', 'Factor_regression_portfolio_bl', 'monthly_portfolio_return_bl_portfolio', 'SMB_Riskpremium_monthly', 'SMB_Riskpremium_factor', 'SMB_Time_series_Riskpremium', 'WML_Riskpremium_monthly', 'WML_Riskpremium_factor', 'WML_Time_series_Riskpremium']
+
+#6.B Reorganising the table
+regression_portfolio_table = regression_portfolio_table[smb_wml_regression_portfolio_table_columns].copy()
+
+
+#7. Storing of the result table
+#7.A Setting storage parameters
+smb_wml_result_file_all_years = f'SMB_WML_riskpremium_table_all_years.csv'
+smb_wml_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_result_file_all_years}'
+
+#7.B Storing the portfolio table
+regression_portfolio_table.to_csv(smb_wml_result_file_path, index=False)
+
+print('Storage of compleat regression portfolio table was successful')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 6. Calculation of return premium between top and flop portfolios and the risk-free rate
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Calculation of return premium between top and flop factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================')
+
+print(f'\n\n-------------------- Processing factor portfolio return premiums --------------------\n\n')
+
+#First loop takes all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+
+  #Second loop takes all normalising procedures
+  for nomalising_procedure in portfolio_construction_dictionary[portfolio_factor]['nomalising_procedure']:
+    print(f'Processing portfolio: {portfolio_factor} | {nomalising_procedure}')
+
+    #1. Setting of the necessary data tables
+    #1.A Setting of a top portfolio
+    file_name_factor_portfolio_construction_top = f'Portfolio_returns_2015_2024_{nomalising_procedure}_top_{portfolio_factor}.csv'
+    file_path_factor_portfolio_construction_top = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/top/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_construction_top}'
+
+    #1.B Setting of the corresponding flop portfolio
+    file_name_factor_portfolio_construction_flop = f'Portfolio_returns_2015_2024_{nomalising_procedure}_flop_{portfolio_factor}.csv'
+    file_path_factor_portfolio_construction_flop = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/flop/metric_further_calculation/{nomalising_procedure}/{file_name_factor_portfolio_construction_flop}'
+
+    #1.B Riskfree rate table
+    file_name_riskfree_rate = f'riskfree_rate_table.csv'
+    file_path_riskfree_rate = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikofreier_Zins/{file_name_riskfree_rate}'
+
+
+    #2. Retrieving the data tables
+    #2.A Portfolio construction - top portfolio
+    portfolio_construction_top = pd.read_csv(file_path_factor_portfolio_construction_top, sep=',')
+    portfolio_construction_top_copy = portfolio_construction_top.copy()
+    portfolio_construction_top_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return_all_ten_years']
+    portfolio_construction_top_copy = portfolio_construction_top_copy[portfolio_construction_top_necessary_columns].copy()
+    portfolio_construction_top_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_top', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_top'}, inplace=True)
+
+    #2.B Portfolio construction - flop portfolio
+    portfolio_construction_flop = pd.read_csv(file_path_factor_portfolio_construction_flop, sep=',')
+    portfolio_construction_flop_copy = portfolio_construction_flop.copy()
+    portfolio_construction_flop_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return_all_ten_years']
+    portfolio_construction_flop_copy = portfolio_construction_flop_copy[portfolio_construction_flop_necessary_columns].copy()
+    portfolio_construction_flop_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_flop', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_flop'}, inplace=True)
+
+    #2.B Riskfree rate data table
+    riskfree_file = pd.read_csv(file_path_riskfree_rate)
+    riskfree_file_copy = riskfree_file.copy()
+    riskfree_file_necessary_columns =['Year', 'Month', 'ann_Riskfree_rate', 'monthly_Riskfree_rate']
+    riskfree_file_copy = riskfree_file_copy[riskfree_file_necessary_columns].copy()
+
+    #3. Merging of both tables into one table
+    return_premium_table = pd.merge(
+        portfolio_construction_top_copy,
+        portfolio_construction_flop_copy,
+        on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+        how='left'
+    )
+
+
+    #4. Calculation of return premium
+    return_premium_table['Return_Premium_monthly'] = return_premium_table['monthly_portfolio_return_top'] - return_premium_table['monthly_portfolio_return_flop']
+
+
+    #5. Calculation of the time series risk premium
+    return_premium_table = return_premium_table.sort_values(by=['Year', 'Month'])
+    return_premium_table['Return_Premium_factor'] = return_premium_table['Return_Premium_monthly'] + 1
+    return_premium_table['Return_Time_series_premium'] = return_premium_table['Return_Premium_factor'].cumprod()
+    return_premium_table['Return_Time_series_premium'] = return_premium_table['Return_Time_series_premium'] - 1
+
+
+    #6. Calculation of the risk premium above the risk-free rate
+    #Note: there will be two columns because the risk premium is calculated for the top and the flop portfolio. To avoid too many data tables we calculate all premiums of a factor in one data table
+    #6.1 Creating a new data table which merges both tables (risk-free rate and the current portfolio table) into one
+    return_premium_table = pd.merge(
+        return_premium_table,
+        riskfree_file_copy,
+        on=['Year', 'Month'],
+        how='left'
+    )
+
+
+    #6.2 Calculating the risk premium (portfolio return minus risk-free rate)
+    #6.2.A Top portfolio
+    #6.2.A.1 Calculation of monthly risk premium
+    return_premium_table['top_Riskpremium'] = return_premium_table['monthly_portfolio_return_top'] - return_premium_table['monthly_Riskfree_rate']
+
+    #6.2.A.2 Calculation of the time series risk premium
+    return_premium_table = return_premium_table.sort_values(by=['Year', 'Month'])
+    return_premium_table['top_Riskpremium_factor'] = return_premium_table['top_Riskpremium'] + 1
+    return_premium_table['top_Time_series_Riskpremium'] = return_premium_table['top_Riskpremium_factor'].cumprod()
+    return_premium_table['top_Time_series_Riskpremium'] = return_premium_table['top_Time_series_Riskpremium'] - 1
+
+    #6.2.B Flop portfolio
+    #6.2.B.1 Calculation of monthly risk premium
+    return_premium_table['flop_Riskpremium'] = return_premium_table['monthly_portfolio_return_flop'] - return_premium_table['monthly_Riskfree_rate']
+
+    #6.2.B.2 Calculation of the time series risk premium
+    return_premium_table = return_premium_table.sort_values(by=['Year', 'Month'])
+    return_premium_table['flop_Riskpremium_factor'] = return_premium_table['flop_Riskpremium'] + 1
+    return_premium_table['flop_Time_series_Riskpremium'] = return_premium_table['flop_Riskpremium_factor'].cumprod()
+    return_premium_table['flop_Time_series_Riskpremium'] = return_premium_table['flop_Time_series_Riskpremium'] - 1
+
+
+    #7. Storing the return premium table
+    #7.A Setting storage parameters
+    file_name_return_premium_table = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+    file_path_return_premium_table = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{file_name_return_premium_table}'
+
+    #7.B Preparation of storage
+    necessary_columns_return_premium_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_Riskfree_rate', 'monthly_portfolio_return_top', 'time_series_portfolio_return_all_ten_years_top', 'monthly_portfolio_return_flop', 'time_series_portfolio_return_all_ten_years_flop', 'Return_Premium_monthly', 'Return_Premium_factor', 'Return_Time_series_premium', 'top_Riskpremium', 'top_Riskpremium_factor', 'top_Time_series_Riskpremium', 'flop_Riskpremium', 'flop_Riskpremium_factor', 'flop_Time_series_Riskpremium']
+    return_premium_table = return_premium_table[necessary_columns_return_premium_table].copy()
+
+    #7.C Storing the table
+    return_premium_table.to_csv(file_path_return_premium_table, index=False)
+
+    print(f'Processing portfolio: {portfolio_factor} | {nomalising_procedure} successful\n')
+
+
+# b. Calculation of return premium between top and flop single metric portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=======================================================================================')
+
+print(f'\n\n-------------------- Processing of return premium between top and flop single metric portfolios --------------------\n\n')
+
+portfolio_metric_list = ['single_metric']
+
+print(f'Start: processing single metric portfolios')
+
+#First loop takes the key of the single metrics from the portfolio construction dictionary
+for single_metric in portfolio_metric_list:
+
+  #Second loop takes all single metrics
+  for metric_name in portfolio_construction_dictionary[single_metric]['metric_name']:
+    print(f'\n\n-------------------- Portfolio metric: {metric_name} --------------------\n')
+
+    #Third loop takes all normalising procedures
+    for nomalising_procedure in portfolio_construction_dictionary[single_metric]['nomalising_procedure']:
+      print(f'Processing portfolio: {metric_name} | {nomalising_procedure}')
+
+      #1. Setting of the necessary data tables
+      #1.A Setting of a top portfolio
+      file_name_factor_sin_portfolio_construction_top = f'Portfolio_returns_2015_2024_{nomalising_procedure}_top_{metric_name}.csv'
+      file_path_factor_sin_portfolio_construction_top = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/top/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_sin_portfolio_construction_top}'
+
+      #1.B Setting of the corresponding flop portfolio
+      file_name_factor_sin_portfolio_construction_flop = f'Portfolio_returns_2015_2024_{nomalising_procedure}_flop_{metric_name}.csv'
+      file_path_factor_sin_portfolio_construction_flop = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/single_metric/flop/{metric_name}/metric_further_calculation/{nomalising_procedure}/{file_name_factor_sin_portfolio_construction_flop}'
+
+
+      #2. Retrieving the data tables
+      #2.A Portfolio construction - top portfolio
+      sin_portfolio_construction_top = pd.read_csv(file_path_factor_sin_portfolio_construction_top, sep=',')
+      sin_portfolio_construction_top_copy = sin_portfolio_construction_top.copy()
+      sin_portfolio_construction_top_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return_all_ten_years']
+      sin_portfolio_construction_top_copy = sin_portfolio_construction_top_copy[sin_portfolio_construction_top_necessary_columns].copy()
+      sin_portfolio_construction_top_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_top', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_top'}, inplace=True)
+
+      #2.B Portfolio construction - flop portfolio
+      sin_portfolio_construction_flop = pd.read_csv(file_path_factor_sin_portfolio_construction_flop, sep=',')
+      sin_portfolio_construction_flop_copy = sin_portfolio_construction_flop.copy()
+      sin_portfolio_construction_flop_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return', 'time_series_portfolio_return_all_ten_years']
+      sin_portfolio_construction_flop_copy = sin_portfolio_construction_flop_copy[sin_portfolio_construction_flop_necessary_columns].copy()
+      sin_portfolio_construction_flop_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_return_flop', 'time_series_portfolio_return_all_ten_years': 'time_series_portfolio_return_all_ten_years_flop'}, inplace=True)
+
+
+      #3. Merging of both tables into one table
+      sin_return_premium_table = pd.merge(
+          sin_portfolio_construction_top_copy,
+          sin_portfolio_construction_flop_copy,
+          on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+          how='left'
+      )
+
+
+      #4. Calculation of return premium
+      sin_return_premium_table['Return_Premium_monthly'] = sin_return_premium_table['monthly_portfolio_return_top'] - sin_return_premium_table['monthly_portfolio_return_flop']
+
+
+      #5. Calculation of the time series risk premium
+      sin_return_premium_table = sin_return_premium_table.sort_values(by=['Year', 'Month'])
+      sin_return_premium_table['Return_Premium_factor'] = sin_return_premium_table['Return_Premium_monthly'] + 1
+      sin_return_premium_table['Return_Time_series_premium'] = sin_return_premium_table['Return_Premium_factor'].cumprod()
+      sin_return_premium_table['Return_Time_series_premium'] = sin_return_premium_table['Return_Time_series_premium'] - 1
+
+
+      #6. Storage of the return premium table
+      #6.A Setting storage parameters
+      sin_file_name_return_premium_table = f'Return_premium_table_{metric_name}_{nomalising_procedure}.csv'
+      sin_file_path_return_premium_table = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/{metric_name}/{sin_file_name_return_premium_table}'
+
+      #6.B Storing the table
+      sin_return_premium_table.to_csv(sin_file_path_return_premium_table, index=False)
+
+      print(f'Processing portfolio: {metric_name} | {nomalising_procedure} successful\n')
+
+print(f'\n\n=======================================================================================\n\n')
+
+print('End of Code')
