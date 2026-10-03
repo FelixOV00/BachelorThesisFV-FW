@@ -1,0 +1,2166 @@
+'''
+The following code calculates all statistical results of the empirical study.
+
+The output format for documentation tables are CSV and for most of the empirical results the output format is an Excel template.
+'''
+
+#Code 5.4 Calculation of all statistical result metrics
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library and functions import
+#     a. Library import
+#     b. Functions import
+# 2. Parameter settings
+# 3. Definition of the statistical calculations
+#     a. Compound annual growth rate
+#     b. Annual volatility
+#     c. Maximum Draw Down
+#     d. Sharpe Ratio
+#         d.1 Metric calculation
+#         d.2 Calculation of statistical significance (point estimation significance and spread significance)
+#     e. Skewness and kurtosis adjusted Sharpe Ratio (SKASR)
+#     f. Information Ratio
+#         f.1 Metric calculation
+#         f.2 Point estimation significance (Probabilistic Information Ratio)
+#     g. Skewness and kurtosis adjusted Information Ratio (SKAIR)
+#     h. Return difference between two portfolios and its significance
+#     i. Riskpremium, Alpha, and Beta
+#         i.1 Riskpremium
+#         i.2 Alpha in comparison to the benchmark (via CAPM)
+#         i.3 3-Factor-Model (Alpha, and Beta calculation)
+#     j. Spanning-Test
+#         j.1 Spanning test - Combination portfolio
+#         j.2 Spanning test - Value and Quality portfolio
+# 4. Statistical results (calculation) for research question 1
+#     a. Statistical metrics for factor portfolios
+#     b. Statistical metrics of factor portfolios differences
+#     c. Statistical metrics of benchmark
+#     d. Statistical metrics of factor portfolios within market regimes calculations
+#     e. Statistical metrics of benchmark within market regimes calculations
+# 5. Statistical results (calculation) for research question 2
+#     a. Visualising factor premiums
+#     b. Spanning-tests
+#         b.1 Spanning-test combination portfolio
+#         b.2 Spanning-test value and quality portfolio
+#     c. Time series 3-Factor-Fama-and-French-Regression
+#         c.1 Time series 3-Factor-Fama-and-French-Regression - all 10 years
+#         c.2 Time series 3-Factor-Fama-and-French-Regression - market regime calculations
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library and functions import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+import math                                                                     #Math (library for mathematical calculations)
+import sys                                                                      #Import of the system and path management functions for Python
+import scipy.stats as stat                                                      #SciPy (library for statistical calculations of higher statistical moments)
+import statsmodels.api as statsm                                                #Statsmodels (library for statistical calculations of regressions)
+import rpy2.robjects as robjects                                                #rpy2 (library for an R-Code-objectsystem; this library enables the use of R-code in Python and is necessary for the Ledoit-Wolf-Test)
+from rpy2.robjects import pandas2ri                                             #Import of the pandas dataframe converter to use pandas dataframes in an R data structure.
+from rpy2.robjects.conversion import localconverter                             #Import of a type converter to handle data management between Python code and R code
+#from rpy2.robjects.packages import importr
+#base = importr('base')
+#stats = importr('stats')
+#sandwich = importr('sandwich')
+import matplotlib.pyplot as mpl                                                 #Library for simple data charts
+import seaborn as sbn                                                           #Library for visualising charts
+
+
+# b. Functions import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Probabilistic sharpe ratio
+!git clone https://github.com/zoonek/2025-sharpe-ratio.git                      #Call of Lòpez de Prado's functions for calculating the probabilistic Sharpe Ratio
+sys.path.append('/content/2025-sharpe-ratio')                                   #Definition of the content path for the function in the GitHub Code of Marco López de Prado
+!pip install deprecated
+import functions as mldpfct                                                     #Defining the functions in the GitHub Code of Marco López de Prado as mldpfct
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#1. Observation period
+start_year = 2015                                                               #Start year
+end_year = 2024                                                                 #End year
+
+year_of_data = start_year                                                       #Counting variable
+
+
+#2. Dictionary with all portfolio kinds:
+#Note: this dictionary is used to iterate over the different portfolio constructions:
+#   1. factor portfolios: kind (top and flop), and normalising procedures
+#   2. single metrics: kind (top and flop), single metric, and normalising procedures
+portfolio_construction_dictionary = {
+    'value': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'quality': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'combination': {
+        'portfolio_kind': ['top', 'flop'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    },
+    'single_metric': {
+        'portfolio_kind': ['top', 'flop'],
+        'metric_name': ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert'],
+        'nomalising_procedure': ['nouse', 'IHS', 'YJT', 'win', 'tri']
+    }
+    }
+
+
+#3. Lists of all portfolio construction variables for iteration procedures
+portfolio_kind_list = ['top', 'flop']
+portfolio_factor_list = ['value', 'quality', 'combination']
+metric_name_list = ['Earnings_Yield_z_Wert', 'Book_to_Price_z_Wert', 'Cashflow_to_Price_z_Wert', 'EBITDA_to_Enterprisevalue_z_Wert', 'Accurals_z_Wert', 'Leverage_z_Wert', 'Return_on_Assets_z_Wert', 'Delta_Gross_Profit_Margin_z_Wert']
+nomalising_procedure_list = ['nouse', 'IHS', 'YJT', 'win', 'tri']
+portfolio_metric_list = ['single_metric']
+
+
+#Number of calculated market regimes
+number_market_regimes = 5
+
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Definition of the statistical calculations
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Compound Annual Growth Rate
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the Compound Annual Growth Rate (CAGR) of a portfolio. To ensure the right radical index of the calculation.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# return_factor_column_name = name of the column of the data table that contains the return factor i. e. the column that contains the monthly portfolio return plus one
+
+#Output:
+# cagr = CAGR of a portfolio
+
+def cagr_calc(portfolio_file_name, return_factor_column_name):
+  months = len(portfolio_file_name[return_factor_column_name])                                                                                #Calculation of the months in the time series
+  cagr = ((portfolio_file_name[return_factor_column_name].prod()) ** (12/months)) - 1                                                         #Calculation of the cagr (note: '.prod' is the product function, which calculates the product of a column)
+  return cagr
+
+
+# b. Annual Volatility
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the annual volatility. For this purpose the function first calculates the logarithmic portfolio returns
+#and then calculates the annual volatility by the product of the standard deviation and the root of the number twelve.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns.
+
+#Output:
+# annual_volatility = annual volatility of a portfolio
+
+def ann_volatility_calc(portfolio_file_name, monthly_portfolio_return_column_name):
+  logaritmic_monthly_return = np.log(1 + portfolio_file_name[monthly_portfolio_return_column_name])                                           #Calculation of the logarithmic monthly return
+  annual_volatility = np.std(logaritmic_monthly_return, ddof=1) * np.sqrt(12)                                                                 #Calculation of the annual volatility (note: ddof=1 is the function for the standard deviation of a sample)
+  return annual_volatility
+
+
+# c. Maximum Draw Down
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the maximal draw down of a portfolio in a specific time period.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns.
+
+#Output:
+# mdd = maximal draw down of a portfolio
+
+def max_draw_down_calc(portfolio_file_name, monthly_return_factor_column_name):
+  return_values = portfolio_file_name[monthly_return_factor_column_name]                                                                      #Isolation return values
+  cumulative_monthly_return = return_values.cumprod()                                                                                         #Calculation of the cummulative return
+  peaks = cumulative_monthly_return.cummax()                                                                                                  #Iteration through the time series return column and saving the highest time series return in current month i in comparison to all previous months.
+  drawdowns = (cumulative_monthly_return - peaks) / peaks                                                                                     #Calculation of the draw downs
+  mdd = drawdowns.min()                                                                                                                       #Return of the minimum draw down
+  return mdd
+
+
+# d. Sharpe Ratio
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#d.1 Metric calculation:
+
+#Description: This function calculates the Sharpe Ratio of a portfolio (Sharpe, 1966).
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# riskfree_rate_column_name = name of the column of the data table that contains the monthly risk-free rate
+
+#Output:
+# sr = Sharpe Ratio of a portfolio
+
+def sharpe_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate_column_name):
+  excess_return_sr = portfolio_file_name[monthly_portfolio_return_column_name] - portfolio_file_name[riskfree_rate_column_name]                #Calculation of the excess return
+  arithmetic_return_mean = np.mean(excess_return_sr)                                                                                           #Calculation of the arithmetic mean
+  standard_deviation_return = np.std(portfolio_file_name[monthly_portfolio_return_column_name], ddof=1)                                        #Calculation of the standard deviation of the return
+  sr = arithmetic_return_mean / standard_deviation_return                                                                                      #Calculation of the sharpe ratio
+  return sr
+
+
+#d.2 Calculation of statistical significance (Probabilistic Sharpe Ratio and spread significance)
+
+#Description: This function calculates the Probabilistic Sharpe Ratio (López de Prado, et al., 2026). "The Probabilistic Sharpe Ratio (PSR)
+#is the probability of observing a Sharpe Ratio below a SR threshold conditional on 𝐻0 being true." (López de Prado, et al., 2026, p. 11).
+#In this function the estimated SR threshold is 0 (zero) and H0 is the hypothesis that the observed Sharpe Ratio is less then or equal to the
+#estimated SR threshold.
+
+#Input:
+#Four arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# riskfree_rate_column_name = name of the column of the data table that contains the monthly risk-free rate
+# benchmark_sr=0.0 = the estimated SR threshold that is set to 0 (zero)
+
+#Output:
+# psr = Probabilistic Sharpe Ratio under an estimated SR threshold of zero of a portfolio (Note: the p-value is 1-PSR (López de Prado, et al., 2026, p. 11))
+
+def psr(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate_column_name, benchmark_sr=0.0):                               #Function for calculation of the probabilistic Sharpe Ratio
+  excess_return_sr = portfolio_file_name[monthly_portfolio_return_column_name] - portfolio_file_name[riskfree_rate_column_name]                #Calculation of the excess return
+  arithmetic_return_mean = np.mean(excess_return_sr)                                                                                           #Calculation of the arithmetic mean
+  standard_deviation_return = np.std(excess_return_sr, ddof=1)                                                                                 #Calculation of the standard deviation of the returns
+  sr = arithmetic_return_mean / standard_deviation_return                                                                                      #Calculation of Sharpe Ratio
+  sr0 = benchmark_sr                                                                                                                           #Benchmark Sharpe Ratio for null hypothesis
+  variance = None                                                                                                                              #Calculation of the variance (Note: This variable is set to None because in that way it is possible to use the default function for calculating the necessary variance in the function of Marco López de Prado).
+  t = len(portfolio_file_name[monthly_portfolio_return_column_name])                                                                           #Calculation of the number of observations
+  gamma3 = stat.skew(excess_return_sr, bias=False)                                                                                             #Skewness
+  gamma4 = stat.kurtosis(excess_return_sr, fisher=False, bias=False)                                                                           #Kurtosis
+  rho = excess_return_sr.autocorr(lag=1)                                                                                                       #Autocorrelation
+  k = 1                                                                                                                                        #Number of strategies whose Sharpe Ratios we take the maximum of (we assume that only one strategy is used at a time)
+  psr_value = mldpfct.probabilistic_sharpe_ratio(                                                                                              #Calculation of psr by calling the probabilistic function
+    SR=sr,
+    SR0=sr0,
+    variance=variance,
+    T=t,
+    gamma3=gamma3,
+    gamma4=gamma4,
+    rho=rho,
+    K=k
+  )
+  return psr_value
+
+
+#Spread significance (Ledoit & Wolf Test)
+
+#Description: This function calculates the Sharpe Ratio spread and its significance using the Ledoit-Wolf-Test. Due to the high complexity
+#the Ledoit-Wolf-Test performs through the original code of the authors of this test. However, this test is a R code it is neccessary to
+#open a virtual R code space in Python for this calculation.
+#Note: this is a highly complex calculation that can take several hours to perform for each portfolio.
+
+#Input:
+#Two arguments are necessary:
+# monthly_return_benchmark_portfolio_tabel = the input argument is a table that only consists of two columns: monthly portfolio and benchmark return
+# r_code_path = the path of the package with the original R code of this test
+
+#Output:
+# result_dic = dictionary that contains the Sharpe Ratio difference, its corresponding p-value and the optimal block size
+
+def ledoit_wolf_sr_spread_test(monthly_return_benchmark_portfolio_tabel, r_code_path='/content/drive/MyDrive/Bachelorthesis/Ledoit_Wolf_Test/SharpeR/'):
+  robjects.r(f'load("{r_code_path}Sharpe.RData")')                                                                                                          #Loading of all help functions in the functions pakage RData (R-code functions of Ledoit & Wolf)
+  robjects.r(f'source("{r_code_path}block.size.calibrate_.R")')                                                                                             #Loading of all calibration functions in the functions pakage (R-code functions of Ledoit & Wolf)
+  robjects.r(f'source("{r_code_path}boot.time.inference_.R")')                                                                                              #Loading of all bootstrap functions in the functions pakage (R-code functions of Ledoit & Wolf)
+
+  with localconverter(robjects.default_converter + pandas2ri.converter):                                                                                    #Start sequence of a new converting room from Python data (pandas) to R data
+    r_returns_raw = robjects.conversion.py2rpy(monthly_return_benchmark_portfolio_tabel)                                                                    #Converting of the return table from Python to R
+
+  robjects.globalenv['r_returns_raw'] = r_returns_raw                                                                                                       #Storing the converted R-object for further calculations
+
+  #The following notes explain the inner code "result_r = robjects.r(...)"
+  #All R orders for calculations in a single block
+  #'r_returns <- as.matrix(r_returns_raw)': Converting the R-object to a numerical matrix
+  #'calibration <- block.size.calibrate_(r_returns)': Calibration of block size
+  #'b_opt <- calibration$b.optimal': Decision to the optimal block size
+  #'test_result <- boot.time.inference_(r_returns, b=b_opt, M=4999)': Running of the bootstrapping function (Note: number of iterations in the bootstrep method of Ledoit and Wolf is 4.999 (Ledoit & Wolf, 2008, pp. 858))
+  #'list(...)': Creating a result list for all operations for the sharpe ratio difference, the corresponding p-value, and the optimal block size
+  result_r = robjects.r('''
+        r_returns <- as.matrix(r_returns_raw)
+        calibration <- block.size.calibrate_(r_returns)
+        b_opt <- calibration$b.optimal
+        test_result <- boot.time.inference_(r_returns, b=b_opt, M=4999)
+        list(
+            Difference = test_result$Difference,
+            p_Value = test_result$p.Value,
+            Optimal_Block = b_opt
+        )
+    ''')
+
+  result_dict = {                                                                                                                                           #Creating of a result list, which converts the results of the R-code-functions into Python data and adds them to a Python dictionary
+      "Sharpe_Difference": result_r.rx2('Difference')[0],
+      "p_Value": result_r.rx2('p_Value')[0],
+      "Optimal_Block_Size": result_r.rx2('Optimal_Block')[0]
+  }
+
+  return result_dict
+
+
+# e. Skewness and kurtosis adjusted Sharpe Ratio (SKASR)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the skewness and kurtosis adjusted sharpe ratio of a portfolio (Pätäri et al., 2022, p. 360). This
+#formula adjusts the standard deviation by the third and fourth moment of a distribution based on a Cornish-Fisher-Expansion.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# riskfree_rate_column_name = name of the column of the data table that contains the monthly risk-free rate
+#z_c =  critical value of the probability based on a standard normal distribution.
+#       Note: following the approach of Pätäri et al. (2022, p. 360) this argument is set to -1,96, which corresponds to a 95% probability
+
+#Output:
+# skasr = skewness and kurtosis adjusted sharpe ratio of a portfolio
+
+def ska_sharpe_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate_column_name, z_c=-1.96):
+  excess_return_sr = portfolio_file_name[monthly_portfolio_return_column_name] - portfolio_file_name[riskfree_rate_column_name]              #Calculation of the excess return
+  arithmetic_return_mean = np.mean(excess_return_sr)                                                                                         #Calculation of the arithmetic mean
+  standard_deviation_return = np.std(portfolio_file_name[monthly_portfolio_return_column_name], ddof=1)                                      #Calculation of the standard deviation of the returns
+  excess_kurtosis = stat.kurtosis(portfolio_file_name[monthly_portfolio_return_column_name], fisher=True, bias=False)                        #Calculation of the excess kurtosis
+  fischers_skew = stat.skew(portfolio_file_name[monthly_portfolio_return_column_name], bias=False)                                           #Calculation of the Fisher's skewness
+  z_cf = (                                                                                                                                   #Calculation of the Cornish–Fisher (1938) expansion
+      z_c
+      + ((1 / 6) * ((z_c ** 2) - 1) * fischers_skew)
+      + ((1 / 24) * ((z_c ** 3) - (3 * z_c)) * excess_kurtosis)
+      - ((1 / 36) * ((2 * (z_c ** 3)) - (5 * z_c)) * (fischers_skew ** 2)))
+  skad = standard_deviation_return * (z_cf / z_c)                                                                                            #Calculation of the skewness and kurtosis adjusted standard deviation of the returns
+  skasr = arithmetic_return_mean / skad                                                                                                      #Calculation of the skewness and kurtosis adjusted sharpe ratio
+  return skasr
+
+
+# f. Information Ratio
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#f.1 Metric calculation
+
+#Description: This function calculates the information ratio of a portfolio (Goodwin, 1998).
+
+#Input:
+#Four arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# benchmark_file_name = name of the variable that contains the benchmark data
+# monthly_benchmark_return_column_name = name of the column of the data table that contains monthly benchmark returns
+
+#Output:
+# information_ratio = information ratio of a portfolio
+
+def information_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, benchmark_file_name, monthly_benchmark_return_column_name):
+  excess_return = portfolio_file_name[monthly_portfolio_return_column_name] - benchmark_file_name[monthly_benchmark_return_column_name]                 #Calculation of the excess return
+  arithmetic_er_mean = np.mean(excess_return)                                                                                                           #Calculation of the mean excess return
+  tracking_error = np.std(excess_return, ddof=1)                                                                                                        #Calculation of the standard deviation of the excess return (Tracking Error)
+  information_ratio = arithmetic_er_mean / tracking_error                                                                                               #Calculation of the information ratio
+  return information_ratio
+
+
+#f.2 Probabilistic Information Ratio
+
+#Description: This function calculates the Probabilistic Information Ratio (PIR). The PIR is based on the Probabilistic Sharpe Ratio
+#(López de Prado, et al., 2026). "The Probabilistic Sharpe Ratio (PSR) is the probability of observing a Sharpe ratio below a SR thereshold
+#conditional on 𝐻0 being true." (López de Prado, et al., 2026, p. 11).
+#In the original work of López de Prado the PSR is not defined for the Information Ratio too. However, in this study the PSR is also used for
+#the Information Ratio because of the near definition of both metrics (Pätäri et al., 2022, p. 361), i. e. the IR only has a different subtrahend
+# as it is not the  risk-free rate and the standard deviation in the denominator is not the standard deviation of the portfolio return but the
+#standard deviation of the monthly spread between portfolio and benchmark. In this function the estimated IR thereshold is 0 (zero) and H0
+#is the hypothesis that the observed IR is less than or equal to the estimated IR thereshold.
+
+#Input:
+#Five arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# benchmark_file_name = name of the variable that contains the benchmark data
+# monthly_benchmark_return_column_name = name of the column of the data table that contains monthly benchmark returns
+# hypotir = the estimated IR thereshold that is set to 0 (zero)
+
+#Output:
+# pir = Probabilistic Information Ratio under an estimated IR thereshold of zero of a portfolio (Note: the p-value is 1-PSR (López de Prado, et al., 2026, p. 11))
+
+def pir(portfolio_file_name, monthly_portfolio_return_column_name, benchmark_file_name, monthly_benchmark_return_column_name, hypotir=0.0):             #Function for calculation of the probabilistic Sharpe Ratio for the information ratio (note: "hypotir" means hypothesis testing information ratio it is used for the null hypothesis testing that assumes a deviation of 0 or less)
+  excess_return = portfolio_file_name[monthly_portfolio_return_column_name] - benchmark_file_name[monthly_benchmark_return_column_name]                 #Calculation of the excess return
+  arithmetic_er_mean = np.mean(excess_return)                                                                                                           #Calculation of the mean excess return
+  tracking_error = np.std(excess_return, ddof=1)                                                                                                        #Calculation of the standard deviation of the excess return (Tracking Error)
+  ir = arithmetic_er_mean / tracking_error                                                                                                              #Calculation of the information ratio
+  ir0 = hypotir                                                                                                                                         #Benchmark Information Ratio for null hypothesis
+  variance = None                                                                                                                                       #Calculation of the variance (Note: This variable is set to None because in that way it is possible to use the default function for calculating the necessary variance in the function of Marco López de Prado).
+  t = len(portfolio_file_name[monthly_portfolio_return_column_name])                                                                                    #Calculation of the number of observations
+  gamma3 = stat.skew(excess_return, bias=False)                                                                                                         #Skewness
+  gamma4 = stat.kurtosis(excess_return, fisher=False, bias=False)                                                                                       #Kurtosis
+  rho = (excess_return).autocorr(lag=1)                                                                                                                 #Autocorrelation
+  k = 1                                                                                                                                                 #Number of strategies whose information ratios we take the maximum of (we assume that we only use one strategy at a time)
+  pir_value = mldpfct.probabilistic_sharpe_ratio(                                                                                                       #Calculation of pir by calling the probabilistic function of Marco López de Prado (Note: it is used the same function as for the sharpe ratio only the input parameters are modified in terms of the information ratio)
+    SR=ir,
+    SR0=ir0,
+    variance=variance,
+    T=t,
+    gamma3=gamma3,
+    gamma4=gamma4,
+    rho=rho,
+    K=k
+  )
+  return pir_value
+
+
+# g. Skewness and kurtosis adjusted Information Ratio (SKAIR)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the skewness and kurtosis adjusted Information Ratio (SKAIR) of a portfolio (Pätäri et al., 2022, p. 360).
+#This formula adjusts the dominator by the third and fourth moment of a distribution based on a Cornish-Fischer-Expension.
+
+#Input:
+#Four arguments are necessary:
+# portfolio_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_column_name = name of the column of the data table that contains monthly portfolio returns
+# benchmark_file_name = name of the variable that contains the benchmark data
+# monthly_benchmark_return_column_name = name of the column of the data table that contains monthly benchmark returns
+#z_c =  critical value of the probability based on a standard normal distribution.
+#       Note: following the approach of Pätäri et al. (2022, p. 360) this argument is set to -1,96, which corresponds to a 95% probability
+
+#Output:
+# skair = skewness and kurtosis adjusted Information Ratio of a portfolio
+
+def ska_information_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, benchmark_file_name, monthly_benchmark_return_column_name, z_c=-1.96):
+  excess_return = portfolio_file_name[monthly_portfolio_return_column_name] - benchmark_file_name[monthly_benchmark_return_column_name]                                #Calculation of the excess return
+  arithmetic_er_mean = np.mean(excess_return)                                                                                                                          #Calculation of the mean excess return
+  tracking_error = np.std(excess_return, ddof=1)                                                                                                                       #Calculation of the standard deviation of the excess return (Tracking Error)
+  excess_kurtosis = stat.kurtosis(excess_return, fisher=True, bias=False)                                                                                              #Calculation of the excess kurtosis
+  fischers_skew = stat.skew(excess_return, bias=False)                                                                                                                 #Calculation of the Fisher's skewness
+  z_cf = (                                                                                                                                                             #Calculation of the Cornish–Fisher (1938) expansion
+      z_c
+      + ((1 / 6) * ((z_c ** 2) - 1) * fischers_skew)
+      + ((1 / 24) * ((z_c ** 3) - (3 * z_c)) * excess_kurtosis)
+      - ((1 / 36) * ((2 * (z_c ** 3)) - (5 * z_c)) * (fischers_skew ** 2)))
+  skate = tracking_error * (z_cf / z_c)                                                                                                                                #Calculation of the skewness and kurtosis adjusted standard deviation of the tracking error
+  skair = arithmetic_er_mean / skate                                                                                                                                   #Calculation of the skewness and kurtosis adjusted information ratio
+  return skair
+
+
+# h. Return difference between two portfolios and its significance
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates the return difference between two portfolios and its significance. The calculation is based on the
+#description of Banz & Breen (1986). The calculation is a regression with only a constant as independet variable.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_return_premium_file_name = name of the variable that contains the portfolio data
+# monthly_portfolio_return_premium_column_name =  name of the column of the data table that contains monthly return premium between a top and its
+#                                                 corresponding flop portfolio
+
+#Output:
+# result_dic = a dictionary that contains all results of the regression
+
+def return_difference_calc(portfolio_return_premium_file_name, monthly_portfolio_return_premium_column_name):
+  dependent_variable_y = portfolio_return_premium_file_name[monthly_portfolio_return_premium_column_name]                                                     #Calculation of the dependent variable of the CAPM Model (the portfolio return of the specific portfolio above the risk-free rate)
+  independent_variable_x = pd.Series(1.0, index=dependent_variable_y.index, name="const")                                                                     #Adding a constant as the independent variable
+
+  #The following lag variable is the standard variable in Python while calculating the HAC from Newey and West (1987).
+  #Note that this variable is not the specific variable for the lag that is introduced in the paper of Newey and West (1994).
+  #This is due to the complexity of this lag variable that can not be calculated without extreme additional effort.
+  #So we use the first order estimate of the lag variable introduced in the paper of Newey and West (1994) to take on a first estimate
+  #of the lag for further calculations.
+  #This shall be appropriate for our work, because this variable is only necessary to ensure that the t-statistic and p-value are not false
+  #due to high autocorrelation or heteroskedasticity in the data and should be sufficient enough to provide a less distorted result of the t-statistic.
+  t = len(dependent_variable_y)                                                                                                                               #Calculation of the number of observations
+  lags = math.floor(4 * (t / 100) ** (2 / 9))                                                                                                                 #Calculation of the time lag for the HAC correction to the t-statistic results
+
+  return_difference_regression = statsm.OLS(dependent_variable_y, independent_variable_x).fit(cov_type='HAC', cov_kwds={'maxlags': lags})                     #Calculation of the Ordinary least squares regression and the correctioin of the standard error using the Newey and West (1987) HAC correction
+
+  alpha = return_difference_regression.params['const']                                                                                                        #Retrieving the Alpha from the OLS function as a result
+  alpha_t_stat = return_difference_regression.tvalues['const']                                                                                                #Retrieving Alpha's t-statistic from the OLS function as a result
+  alpha_p_stat = return_difference_regression.pvalues['const']                                                                                                #Retrieving Alpha's p-value from the OLS function as a result
+  r_squared = return_difference_regression.rsquared                                                                                                           #Retrieving the R² from the OLS function as a result
+
+  result_dic = {                                                                                                                                              #Creating of a result dictionary with all results
+      'Alpha': alpha,
+      'Alpha_t_stat': alpha_t_stat,
+      'Alpha_p_value': alpha_p_stat,
+      'R_Square': r_squared,
+      't-statistic_lag': lags
+  }
+
+  return result_dic
+
+
+# i. Riskpremium, Alpha, and Beta (regression section)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+# i.1 Riskpremium
+
+#Description: This function calculates the annualised risk premia.
+
+#Input:
+#Two arguments are necessary:
+# portfolio_return_premium_file_name = name of the variable that contains the portfolio data
+# factor_portfolio_return_premium_column_name =  name of the column of the data table that contains monthly return premium factor between a top and its
+#                                                corresponding flop portfolio i. e. the monthly portfolio return plus one.
+
+#Output:
+# ann_riskpremium = annualised risk premia
+
+def ann_riskpremium_calc(portfolio_return_premium_file_name, factor_portfolio_return_premium_column_name):
+  months = len(portfolio_return_premium_file_name[factor_portfolio_return_premium_column_name])                                                              #Calculation of the months in the time series
+  ann_riskpremium = ((portfolio_return_premium_file_name[factor_portfolio_return_premium_column_name].prod()) ** (12/months)) - 1                            #Calculation of the annual riskpremium (note: .prod is the product function, which calculates the product of a column)
+  return ann_riskpremium
+
+
+# i.2 Alpha in comparision to the benchmark (via CAPM)
+
+#Description: This function calculates the alpha of a portfolio in comparison to the benchmark via CAPM. For the following function it is necessary that
+#all independent variable and the dependent variable dataframes are merged to one dataframe (due to the reason that only one dataframe can be used as input
+#for an OLS function in Python).
+
+#Input:
+#Three arguments are necessary:
+# merg_portfolio_return_premium_file_name = name of the variable that contains a merged data table with the premium of the portfolio to the risk-free
+#                                           rate and the benchmark returns
+# monthly_portfolio_return_premium_rfr_column_name =  name of the column of the data table that contains monthly return premium between a portfolio
+#                                                     the risk-free rate.
+# monthly_mkt_return_premium =  name of the column of the data table that contains monthly return premium between the benchmark and the risk-free
+#                                                     rate.
+
+#Output:
+# result_dic = a dictionary that contains all results of the regression
+
+def capm_alpha_calc(merg_portfolio_return_premium_file_name, monthly_portfolio_return_premium_rfr_column_name, monthly_mkt_return_premium):
+  independent_variable_x = merg_portfolio_return_premium_file_name[monthly_mkt_return_premium]                                                                #Calculation of the independent variable of the CAPM Model (the market risk premium; the return above the risk-free rate)
+  dependent_variable_y = merg_portfolio_return_premium_file_name[monthly_portfolio_return_premium_rfr_column_name]                                            #Calculation of the dependet variable of the CAPM Model (the portfolio return of the specific portfolio above the risk-free rate)
+
+  independent_variable_x = statsm.add_constant(independent_variable_x)                                                                                        #Adding a constant to the equation to calculate alpha (otherwise the regression would have its intercept at point (0/0))
+
+  #The following lag variable is the standard variable in Python while calculating the HAC from Newey and West (1987).
+  #Note that this variable is not the specific variable for the lag that is introduced in the paper of Newey and West (1994).
+  #This is due to the complexity of this lag variable that can not be calculated without extreme additional effort.
+  #So we use the first order estimate of the lag variable introduced in the paper of Newey and West (1994) to take on a first estimate
+  #of the lag for further calculations.
+  #This shall be appropriate for our work, because this variable is only necessary to ensure that the t-statistic and p-value are not false
+  #due to high autocorrelation or heteroskedasticity in the data and should be sufficient enough to provide a less distorted result of the t-statistic.
+  t = len(dependent_variable_y)                                                                                                                               #Calculation of the number of observations
+  lags = math.floor(4 * (t / 100) ** (2 / 9))                                                                                                                 #Calculation of the time lag for the HAC correction to the t-statistic results
+
+  capm = statsm.OLS(dependent_variable_y, independent_variable_x).fit(cov_type='HAC', cov_kwds={'maxlags': lags})                                             #Calculation of the Ordinary least squares regression and the correctioin of the standard error using the Newey and West (1987) HAC correction
+
+  alpha = capm.params['const']                                                                                                                                #Retrieving the Alpha from the OLS function as a result
+  alpha_t_stat = capm.tvalues['const']                                                                                                                        #Retrieving Alpha's t-statistic from the OLS function as a result
+  alpha_p_stat = capm.pvalues['const']                                                                                                                        #Retrieving Alpha's p-value from the OLS function as a result
+  mkt_beta = capm.params[monthly_mkt_return_premium]                                                                                                          #Retrieving the Market-Beta from the OLS function as a result
+  mkt_beta_t_stat = capm.tvalues[monthly_mkt_return_premium]                                                                                                  #Retrieving the Market-Beta's t-statistic from the OLS function as a result
+  mkt_beta_p_stat = capm.pvalues[monthly_mkt_return_premium]                                                                                                  #Retrieving the Market-Beta's p-value from the OLS function as a result
+  r_squared = capm.rsquared                                                                                                                                   #Retrieving the R² from the OLS function as a result
+
+  result_dic = {                                                                                                                                              #Creating of a result dictionary with all results
+      'Alpha': alpha,
+      'Alpha_t_stat': alpha_t_stat,
+      'Alpha_p_value': alpha_p_stat,
+      'Mkt_Beta': mkt_beta,
+      'Mkt_Beta_t_stat': mkt_beta_t_stat,
+      'Mkt_Beta_p_value': mkt_beta_p_stat,
+      'R_Square': r_squared,
+      't-statistic_lag': lags
+  }
+
+  return result_dic
+
+
+# i.3 3-Factor-Model (Alpha, and Beta calculation)
+
+#Description: This function calculates a 3-Factor-Model in the meaning of Fama and Frenchs paper of 2015. This calculation is used to test if the risk
+#premia of a created factor can be explained by the risk factors SMB and WML. Note that in this study the return difference of a top portfolio and
+#its corresponding flop portfolio is defined as its risk premia. For the following function it is necessary that all independent variables and the dependent
+#variable dataframes are merged to one dataframe (due to the reason that only one dataframe can be used as input for an OLS function in Python).
+
+#Input:
+#Three arguments are necessary:
+# merg_portfolio_return_premium_file_name = name of the variable that contains a merged data table with the premium of the portfolio factor and the
+#                                           SMB, WML and MKT risk premiums.
+# monthly_portfolio_return_premium_top_flop_column_name =  name of the column of the data table that contains monthly risk premium of a factor portfolio
+# monthly_mkt_return_premium_column_name = name of the column of the data table that contains monthly risk premium of the market
+# monthly_wml_return_premium_column_name = name of the column of the data table that contains monthly risk premium of the SMB portfolio
+# monthly_wml_return_premium_column_name = name of the column of the data table that contains monthly risk premium of the WML portfolio
+
+#Output:
+# result_dic = a dictionary that contains all results of the regression
+
+def ffm_calc(merg_portfolio_return_premium_file_name, monthly_portfolio_return_premium_top_flop_column_name, monthly_mkt_return_premium_column_name, monthly_smb_return_premium_column_name, monthly_wml_return_premium_column_name):
+
+  factor_premium_columns_list = [monthly_mkt_return_premium_column_name, monthly_smb_return_premium_column_name, monthly_wml_return_premium_column_name]                                                            #Creating of a list with all risk premium column names
+
+  independent_variable_x = merg_portfolio_return_premium_file_name[factor_premium_columns_list]                                                                                                                     #Calculation of the independent variable of the CAPM Model (the market risk premium; the return above the risk-free rate)
+  dependent_variable_y = merg_portfolio_return_premium_file_name[monthly_portfolio_return_premium_top_flop_column_name]                                                                                             #Calculation of the dependent variable of the CAPM Model (the portfolio return of the specific portfolio above the risk-free rate)
+
+  independent_variable_x = statsm.add_constant(independent_variable_x)                                                                                                                                              #Adding a constant to the equation to calculate alpha (otherwise the regression would have its intercept at point (0/0))
+
+  #The following lag variable is the standard variable in Python while calculating the HAC from Newey and West (1987).
+  #Note that this variable is not the specific variable for the lag that is introduced in the paper of Newey and West (1994).
+  #This is due to the complexity of this lag variable that can not be calculated without extreme additional effort.
+  #So we use the first order estimate of the lag variable introduced in the paper of Newey and West (1994) to take on a first estimate
+  #of the lag for further calculations.
+  #This shall be appropriate for our work, because this variable is only necessary to ensure that the t-statistic and p-value are not false
+  #due to high autocorrelation or heteroskedasticity in the data and should be sufficient enough to provide a less distorted result of the t-statistic.
+  t = len(dependent_variable_y)                                                                                                                                                                                     #Calculation of the number of observations
+  lags = math.floor(4 * (t / 100) ** (2 / 9))                                                                                                                                                                       #Calculation of the time lag for the HAC correction to the t-statistic results
+
+  ffm = statsm.OLS(dependent_variable_y, independent_variable_x).fit(cov_type='HAC', cov_kwds={'maxlags': lags})                                                                                                    #Calculation of the Ordinary least squares regression and the correctioin of the standard error using the Newey and West (1987) HAC correction
+
+  alpha = ffm.params['const']                                                                                                                                                                                       #Retrieving the Alpha from the OLS function as a result
+  alpha_t_stat = ffm.tvalues['const']                                                                                                                                                                               #Retrieving Alpha's t-statistic from the OLS function as a result
+  alpha_p_stat = ffm.pvalues['const']                                                                                                                                                                               #Retrieving Alpha's p-value from the OLS function as a result
+  r_squared = ffm.rsquared                                                                                                                                                                                          #Retrieving the R² from the OLS function as a result
+
+  result_dic = {                                                                                                                                                                                                    #Creating of a result dictionary with all results
+      'Alpha': alpha,
+      'Alpha_t_stat': alpha_t_stat,
+      'Alpha_p_value': alpha_p_stat,
+      'R_Square': r_squared,
+      't-statistic_lag': lags
+  }
+
+  for riskpremium in factor_premium_columns_list:                                                                                                                                                                   #Iteration over the list with all riskpremium columns to capture all Beta results
+    result_dic[f'{riskpremium}_Beta'] = ffm.params[riskpremium]                                                                                                                                                     #Retrieving the Beta from the OLS function as a result
+    result_dic[f'{riskpremium}_t_stat'] = ffm.tvalues[riskpremium]                                                                                                                                                  #Retrieving the Beta's t-statistic from the OLS function as a result
+    result_dic[f'{riskpremium}_p_value'] = ffm.pvalues[riskpremium]                                                                                                                                                 #Retrieving the Beta's p-value from the OLS function as a result
+
+  return result_dic
+
+
+# j. Spanning-Test
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Description: This function calculates a spanning test (i. e. 3-Factor-Model in the meaning of Famas and Frenchs paper of 2015). This calculation is used to
+#test if the risk premia of a created factor can be explained by the risk factors of its underlying factors (combination factor) / metric (value and quality factor).
+#Note that in this study the return difference of a top portfolio and its corresponding flop portfolio is defined as its risk premia. For the
+#following function it is necessary that all independent variables and the dependent variable dataframes are merged to one dataframe (due to the reason that only
+#DataFrame can be used as input for an OLS function in Python).
+
+#Input:
+#The amount of the arguments depends on the underlying function:
+# merg_portfolio_return_premium_file_name = name of the variable that contains a merged data table with the premium of the portfolio factor and the
+#                                           SMB, WML and MKT risk premiums.
+# monthly_portfolio_return_premium_..._column_name =  name of the column of the data table that contains monthly risk premium of a specified factor portfolio
+
+#Output:
+# result_dic = a dictionary that contains all results of the regression
+
+# j.1 Spanning test - Combination portfolio
+
+def spanning_test_comb_port_calc(merg_portfolio_return_premium_file_name, monthly_portfolio_return_premium_top_flop_column_name, monthly_value_return_premium_column_name, monthly_quality_return_premium_column_name):
+
+  factor_premium_columns_list = [monthly_value_return_premium_column_name, monthly_quality_return_premium_column_name]                                                                                           #Creating of a list with all risk premium column names
+
+  independent_variable_x = merg_portfolio_return_premium_file_name[factor_premium_columns_list]                                                                                                                  #Calculation of the independent variable of the CAPM Model (the market risk premium; the return above the riskfree rate)
+  dependent_variable_y = merg_portfolio_return_premium_file_name[monthly_portfolio_return_premium_top_flop_column_name]                                                                                          #Calculation of the dependent variable of the CAPM Model (the portfolio return of the specific portfolio above the riskfree rate)
+
+  independent_variable_x = statsm.add_constant(independent_variable_x)                                                                                                                                           #Adding a constant to the equation to calculate alpha (otherwise the regression would have its intercept at point (0/0))
+
+  #The following lag variable is the standard variable in Python while calculating the HAC from Newey and West (1987).
+  #Note that this variable is not the specific variable for the lag that is introduced in the paper of Newey and West (1994).
+  #This is due to the complexity of this lag variable that can not be calculated without extreme additional effort.
+  #So we use the first order estimate of the lag variable introduced in the paper of Newey and West (1994) to take on a first estimate
+  #of the lag for further calculations.
+  #This shall be appropriate for our work, because this variable is only necessary to ensure that the t-statistic and p-value are not false
+  #due to high autocorrelation or heteroskedasticity in the data and should be sufficient enough to provide a less distorted result of the t-statistic.
+  t = len(dependent_variable_y)                                                                                                                                                                                  #Calculation of the number of observations
+  lags = math.floor(4 * (t / 100) ** (2 / 9))                                                                                                                                                                    #Calculation of the time lag for the HAC correction to the t-statistic results
+
+  spanning_test_comb_port = statsm.OLS(dependent_variable_y, independent_variable_x).fit(cov_type='HAC', cov_kwds={'maxlags': lags})                                                                             #Calculation of the Ordinary least squares regression and the correctioin of the standard error using the Newey and West (1987) HAC correction
+
+  alpha = spanning_test_comb_port.params['const']                                                                                                                                                                #Retrieving the Alpha from the OLS function as a result
+  alpha_t_stat = spanning_test_comb_port.tvalues['const']                                                                                                                                                        #Retrieving Alpha's t-statistic from the OLS function as a result
+  alpha_p_stat = spanning_test_comb_port.pvalues['const']                                                                                                                                                        #Retrieving Alpha's p-value from the OLS function as a result
+  r_squared = spanning_test_comb_port.rsquared                                                                                                                                                                   #Retrieving the R² from the OLS function as a result
+
+  result_dic = {                                                                                                                                                                                                 #Creating of a result dictionary with all results
+      'Alpha': alpha,
+      'Alpha_t_stat': alpha_t_stat,
+      'Alpha_p_value': alpha_p_stat,
+      'R_Square': r_squared,
+      't-statistic_lag': lags
+  }
+
+  for riskpremium in factor_premium_columns_list:                                                                                                                                                               #Iteration over the list with all riskpremium columns to capture all Beta results
+    result_dic[f'{riskpremium}_Beta'] = spanning_test_comb_port.params[riskpremium]                                                                                                                             #Retrieving the Beta from the OLS function as a result
+    result_dic[f'{riskpremium}_t_stat'] = spanning_test_comb_port.tvalues[riskpremium]                                                                                                                          #Retrieving the Beta's t-statistic from the OLS function as a result
+    result_dic[f'{riskpremium}_p_value'] = spanning_test_comb_port.pvalues[riskpremium]                                                                                                                         #Retrieving the Beta's p-value from the OLS function as a result
+
+  return result_dic
+
+
+# j.2 Spanning test - Value and Quality portfolio
+
+def spanning_test_v_q_port_calc(merg_portfolio_return_premium_file_name, monthly_portfolio_return_premium_top_flop_column_name, monthly_metric1_return_premium_column_name, monthly_metric2_return_premium_column_name, monthly_metric3_return_premium_column_name, monthly_metric4_return_premium_column_name):
+
+  factor_premium_columns_list = [monthly_metric1_return_premium_column_name, monthly_metric2_return_premium_column_name, monthly_metric3_return_premium_column_name, monthly_metric4_return_premium_column_name]                       #Creating of a list with all risk premium column names
+
+  independent_variable_x = merg_portfolio_return_premium_file_name[factor_premium_columns_list]                                                                                                                                        #Calculation of the independent variable of the CAPM Model (the market risk premium; the return above the risk-free rate)
+  dependent_variable_y = merg_portfolio_return_premium_file_name[monthly_portfolio_return_premium_top_flop_column_name]                                                                                                                #Calculation of the dependent variable of the CAPM Model (the portfolio return of the specific portfolio above the risk-free rate)
+
+  independent_variable_x = statsm.add_constant(independent_variable_x)                                                                                                                                                                 #Adding a constant to the equation to calculate alpha (otherwise the regression would have its intercept at point (0/0))
+
+  #The following lag variable is the standard variable in Python while calculating the HAC from Newey and West (1987).
+  #Note that this variable is not the specific variable for the lag that is introduced in the paper of Newey and West (1994).
+  #This is due to the complexity of this lag variable that can not be calculated without extreme additional effort.
+  #So we use the first order estimate of the lag variable introduced in the paper of Newey and West (1994) to take on a first estimate
+  #of the lag for further calculations.
+  #This shall be appropriate for our work, because this variable is only necessary to ensure that the t-statistic and p-value are not false
+  #due to high autocorrelation or heteroskedasticity in the data and should be sufficient enough to provide a less distorted result of the t-statistic.
+  t = len(dependent_variable_y)                                                                                                                                                                                                         #Calculation of the number of observations
+  lags = math.floor(4 * (t / 100) ** (2 / 9))                                                                                                                                                                                           #Calculation of the time lag for the HAC correction to the t-statistic results
+
+  spanning_test_v_q_port = statsm.OLS(dependent_variable_y, independent_variable_x).fit(cov_type='HAC', cov_kwds={'maxlags': lags})                                                                                                     #Calculation of the Ordinary least squares regression and the correctioin of the standard error using the Newey and West (1987) HAC correction
+
+  alpha = spanning_test_v_q_port.params['const']                                                                                                                                                                                        #Retrieving the Alpha from the OLS function as a result
+  alpha_t_stat = spanning_test_v_q_port.tvalues['const']                                                                                                                                                                                #Retrieving Alpha's t-statistic from the OLS function as a result
+  alpha_p_stat = spanning_test_v_q_port.pvalues['const']                                                                                                                                                                                #Retrieving Alpha's p-value from the OLS function as a result
+  r_squared = spanning_test_v_q_port.rsquared                                                                                                                                                                                           #Retrieving the R² from the OLS function as a result
+
+  result_dic = {                                                                                                                                                                                                                        #Creating of a result dictionary with all results
+      'Alpha': alpha,
+      'Alpha_t_stat': alpha_t_stat,
+      'Alpha_p_value': alpha_p_stat,
+      'R_Square': r_squared,
+      't-statistic_lag': lags
+  }
+
+  for riskpremium in factor_premium_columns_list:                                                                                                                                                                                       #Iteration over the list with all riskpremium columns to capture all Beta results
+    result_dic[f'{riskpremium}_Beta'] = spanning_test_v_q_port.params[riskpremium]                                                                                                                                                      #Retrieving the Beta from the OLS function as a result
+    result_dic[f'{riskpremium}_t_stat'] = spanning_test_v_q_port.tvalues[riskpremium]                                                                                                                                                   #Retrieving the Beta's t-statistic from the OLS function as a result
+    result_dic[f'{riskpremium}_p_value'] = spanning_test_v_q_port.pvalues[riskpremium]                                                                                                                                                  #Retrieving the Beta's p-value from the OLS function as a result
+
+  return result_dic
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Statistical results (calculation) for research question 1
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Statistical metrics for factor portfolios
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n=====================================================================================\nStarting with calculations for FF1\n=====================================================================================\n\n')
+
+#Iteration over all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+
+  #Iteration over all kinds of portfolios for a specific portfolio factor
+  for portfolio_kind in portfolio_kind_list:
+
+    #Creation of an empty data table for all statistical results of a specific portfolio factor and kind
+    statistical_result_table = pd.DataFrame()
+
+    #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+    for nomalising_procedure in nomalising_procedure_list:
+
+      print(f'\nProcessing {portfolio_factor}-{portfolio_kind}-combination for normalising procedure {nomalising_procedure}')
+
+      #1. Retrieving the necessary data files
+      #1.A Factor portfolio file
+      factor_portfoio_table_file_name = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+      factor_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{factor_portfoio_table_file_name}'
+      factor_portfoio_table = pd.read_csv(factor_portfoio_table_file_path)
+
+      #1.B Porfolio risk premium file
+      factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+      factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
+      factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+
+      #1.C Risk premium data files (MKT, SMB, WML)
+      #1.C.1 Market risk premium file
+      mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
+      mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
+      mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+
+      #1.C.2 SMB and WML risk premium file
+      smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
+      smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
+      smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+
+      #1.D Benchmark file
+      benchmark_file_name = f'Portfolio_returns_benchmark_2015_2024.csv'
+      benchmark_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{benchmark_file_name}'
+      benchmark_file = pd.read_csv(benchmark_file_path)
+
+
+      #2. Creating a dictionary with all statistical results
+      statistical_result_dic = {}
+
+
+      #3. Calculation of CAGR
+      print('Calculation of CAGR')
+      statistical_result_dic['CAGR'] = cagr_calc(
+          portfolio_file_name=factor_portfoio_table,
+          return_factor_column_name='return_factor'
+      )
+
+
+      #4. Calculation of Standard Deviation
+      print('Calculation of Volatility')
+      statistical_result_dic['Volatility'] = ann_volatility_calc(
+          portfolio_file_name=factor_portfoio_table,
+          monthly_portfolio_return_column_name='monthly_portfolio_return'
+      )
+
+
+      #5. Calculation of Max Draw Down
+      print('Calculation of Max Draw Down')
+      statistical_result_dic['Max Draw Down'] = max_draw_down_calc(
+          portfolio_file_name=factor_portfoio_table,
+          monthly_return_factor_column_name='return_factor'
+      )
+
+
+      #6. Calculation of Alpha (CAPM)
+      #For the following function it is necessary that all independent variables and the dependent variable dataframes are merged to one dataframe.
+      print('Calculation of Alpha (CAPM)')
+
+      #6.A Creating copies of the data tables
+      #6.A.1 Porfolio riskpremium file (necessary column name for this calculation: {portfolio_kind}_Riskpremium)
+      factor_portfoio_table_return_premium_capm_copy = factor_portfoio_table_return_premium.copy()
+
+      #6.A.2 Market risk premium file (necessary column name for this calculation: MKT_Riskpremium)
+      mkt_portfolio_tabel_capm_copy = mkt_portfolio_tabel.copy()
+
+      #6.B Merging both tables
+      merg_portfolio_return_premium = pd.merge(
+          factor_portfoio_table_return_premium_capm_copy,
+          mkt_portfolio_tabel_capm_copy,
+          on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+          how='left'
+      )
+
+      #6.C Calculation of CAPM regression
+      capm_result_dic = capm_alpha_calc(
+          merg_portfolio_return_premium_file_name=merg_portfolio_return_premium,
+          monthly_portfolio_return_premium_rfr_column_name=f'{portfolio_kind}_Riskpremium',
+          monthly_mkt_return_premium='MKT_Riskpremium'
+      )
+
+      #6.D Retrieving Alpha value from the result dictionary
+      statistical_result_dic['Alpha (CAPM)'] = capm_result_dic['Alpha']
+
+      #6.E Retrieving Alpha's t-statistic value from the result dictionary
+      statistical_result_dic['Alpha (CAPM) t-statistik'] = capm_result_dic['Alpha_t_stat']
+
+
+      #7. Calculation of Information Ratio (Benchmark)
+      print('Calculation of Information Ratio')
+      statistical_result_dic['Information Ratio'] = information_ratio_calc(
+          portfolio_file_name=factor_portfoio_table,
+          monthly_portfolio_return_column_name='monthly_portfolio_return',
+          benchmark_file_name=benchmark_file,
+          monthly_benchmark_return_column_name='monthly_portfolio_return'
+      )
+
+
+      #8. Calculation of Probabilistic Information Ratio
+      print('Calculation of Probabilistic Information Ratio')
+      statistical_result_dic['Probabilistic Information Ratio'] = pir(
+          portfolio_file_name=factor_portfoio_table,
+          monthly_portfolio_return_column_name='monthly_portfolio_return',
+          benchmark_file_name=benchmark_file,
+          monthly_benchmark_return_column_name='monthly_portfolio_return',
+          hypotir=0.0
+      )
+
+
+      #9. Calculation of Sharpe Ratio
+      print('Calculation of Sharpe Ratio')
+      statistical_result_dic['Sharpe Ratio'] = sharpe_ratio_calc(
+          portfolio_file_name=factor_portfoio_table_return_premium,
+          monthly_portfolio_return_column_name=f'monthly_portfolio_return_{portfolio_kind}',
+          riskfree_rate_column_name='monthly_Riskfree_rate'
+      )
+
+
+      #10. Calculation of Probabilistic Sharpe Ratio
+      print('Calculation of Probabilistic Sharpe Ratio')
+      statistical_result_dic['Probabilistic Sharpe Ratio'] = psr(
+          portfolio_file_name=factor_portfoio_table_return_premium,
+          monthly_portfolio_return_column_name=f'monthly_portfolio_return_{portfolio_kind}',
+          riskfree_rate_column_name='monthly_Riskfree_rate',
+          benchmark_sr=0.0
+      )
+
+
+      '''
+      #11. Calculation of ∆ Sharpe Ratio (Benchmark) and its significance
+      #Note: The input argument of the function is a table that only consists of two columns: monthly portfolio and benchmark return
+      print('Calculation of ∆ Sharpe Ratio (Benchmark) and its significance')
+
+      #11.A Creating copies of the data tables
+      #11.A.1 Factor portfolio file (necessary column name for this calculation: monthly_portfolio_return)
+      factor_portfoio_table_sr_spread_copy = factor_portfoio_table.copy()
+      factor_portfoio_table_sr_spread_copy.rename(columns={'monthly_portfolio_return': 'monthly_factor_portfolio_return'}, inplace=True)
+
+      #11.A.2 Benchmark file (necessary column name for this calculation: monthly_portfolio_return)
+      benchmark_file_capm_sr_spread_copy = benchmark_file.copy()
+      benchmark_file_capm_sr_spread_copy.rename(columns={'monthly_portfolio_return': 'monthly_benchmark_portfolio_return'}, inplace=True)
+
+      #11.B Merging both tables
+      merg_portfolio_return_sr_spread_all_columns = pd.merge(
+          factor_portfoio_table_sr_spread_copy,
+          benchmark_file_capm_sr_spread_copy,
+          on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+          how='left'
+      )
+
+      #11.C Creating a table that only consist of the two necessary columns
+      merg_portfolio_return_sr_spread = merg_portfolio_return_sr_spread_all_columns[['monthly_factor_portfolio_return', 'monthly_benchmark_portfolio_return']].copy()
+
+      #11.D Calculation of the sharpe ratio spread via Ledoit & Wolf spread test function
+      sr_spread_dic = ledoit_wolf_sr_spread_test(
+          monthly_return_benchmark_portfolio_tabel=merg_portfolio_return_sr_spread,
+          r_code_path='/content/drive/MyDrive/Bachelorthesis/Ledoit_Wolf_Test/SharpeR/'
+      )
+
+      #11.E Retrieving the Sharpe Ratio spread
+      statistical_result_dic['∆ Sharpe Ratio (Benchmark)'] = sr_spread_dic['Sharpe_Difference']
+
+      #11.F Retrieving the Sharpe Ratio spread significance
+      statistical_result_dic['∆ Sharpe Ratio (Benchmark) Significance'] = sr_spread_dic['p_Value']
+      '''
+
+
+      #12. Skewness and kurtosis adjusted Sharpe Ratio (SKASR)
+      print('Calculation of Skewness and kurtosis adjusted Sharpe Ratio (SKASR)')
+      statistical_result_dic['Adjusted Sharpe Ratio'] = ska_sharpe_ratio_calc(
+          portfolio_file_name=factor_portfoio_table_return_premium,
+          monthly_portfolio_return_column_name=f'monthly_portfolio_return_{portfolio_kind}',
+          riskfree_rate_column_name='monthly_Riskfree_rate',
+          z_c=-1.96
+      )
+
+
+      #13. Skewness and kurtosis adjusted Information Ratio (SKAIR)
+      print('Calculation of Skewness and kurtosis adjusted Information Ratio (SKAIR)')
+      statistical_result_dic['Adjusted Information Ratio'] = ska_information_ratio_calc(
+          portfolio_file_name=factor_portfoio_table,
+          monthly_portfolio_return_column_name='monthly_portfolio_return',
+          benchmark_file_name=benchmark_file,
+          monthly_benchmark_return_column_name='monthly_portfolio_return',
+          z_c=-1.96
+      )
+
+
+      #14. Adding all results in on the result table
+      print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
+      statistical_result_table[nomalising_procedure] = pd.Series(statistical_result_dic)
+
+
+    #15. Storing the result table
+    #15.A Defining storage settings
+    stistical_result_file_name = f"Results_FF1_{portfolio_factor}_{portfolio_kind}.xlsx"
+    stistical_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{stistical_result_file_name}'
+
+    #15.B Storing the file as an Excel template
+    statistical_result_table.to_excel(
+        stistical_result_file_path,
+        sheet_name="stistical_result_FF1"
+    )
+
+    print(f'Storage of the result tables was successfut\nStorage path: {stistical_result_file_path}')
+
+
+# b. Statistical metrics of factor portfolios differences
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n')
+#Iteration over all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+
+  #Creation of an empty data table for all statistical results
+  statistical_result_table_portfolio_difference = pd.DataFrame()
+
+  #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+  for nomalising_procedure in nomalising_procedure_list:
+
+    print(f'\nProcessing {portfolio_factor} difference between top and flop portfolio for normalising procedure {nomalising_procedure}')
+
+    #1. Retrieving the necessary data files
+    factor_portfoio_difference_table_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+    factor_portfoio_difference_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_difference_table_file_name}'
+    factor_portfoio_difference_table = pd.read_csv(factor_portfoio_difference_table_file_path)
+
+
+    #2. Creating a dictionary with all statistical results
+    statistical_portfoio_difference_result_dic = {}
+
+
+    #3. Calculation of return difference and its significance
+    print("Calculation of return difference its significance")
+
+    #3.A Calculation of the return difference
+    #3.A.1 Calculation and storage in a dictionary
+    return_difference_dic = return_difference_calc(
+        portfolio_return_premium_file_name=factor_portfoio_difference_table,
+        monthly_portfolio_return_premium_column_name='Return_Premium_monthly'
+    )
+
+    #3.A.2 Retrieving the return difference mean
+    statistical_portfoio_difference_result_dic['Return difference mean'] = return_difference_dic['Alpha']
+
+    #3.A.2 Retrieving the return difference t-statistic
+    statistical_portfoio_difference_result_dic['Return difference t-statistic'] = return_difference_dic['Alpha_t_stat']
+
+    #3.A.2 Retrieving the return difference p-value
+    statistical_portfoio_difference_result_dic['Return difference p-value'] = return_difference_dic['Alpha_p_value']
+
+    '''
+    #4. Calculation of ∆ Sharpe Ratio (Top and Flop Portfolio) and its significance
+    #Note: The input argument of the function is a table that only consists of two columns: monthly portfolio return of top and flop portfolio
+    #Necessary column name for this calculation:
+    #1. 'monthly_portfolio_return_top'
+    #2. 'monthly_portfolio_return_flop'
+    print('Calculation of ∆ Sharpe Ratio (Top and Flop Portfolio) and its significance')
+
+    #4.A Creating a table that only consist of the two necessary columns
+    factor_portfoio_difference_sr_spread = factor_portfoio_difference_table[['monthly_portfolio_return_top', 'monthly_portfolio_return_flop']].copy()
+
+    #4.B Calculation of the Sharpe Ratio spread via Ledoit & Wolf spread test function
+    factor_sr_spread_dic = ledoit_wolf_sr_spread_test(
+        monthly_return_benchmark_portfolio_tabel=merg_portfolio_return_sr_spread,
+        r_code_path='/content/drive/MyDrive/Bachelorthesis/Ledoit_Wolf_Test/SharpeR/'
+    )
+
+    #4.C Retreiving the Sharpe Ratio spread
+    statistical_portfoio_difference_result_dic['∆ Sharpe Ratio (Top and Flop Portfolio)'] = factor_sr_spread_dic['Sharpe_Difference']
+
+    #4.E Retreiving the Sharpe Ratio spread significance
+    statistical_portfoio_difference_result_dic['∆ Sharpe Ratio (Top and Flop Portfolio) Significance'] = factor_sr_spread_dic['p_Value']
+    '''
+
+    #5. Adding all results in on the result table
+    print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
+    statistical_result_table_portfolio_difference[nomalising_procedure] = pd.Series(statistical_portfoio_difference_result_dic)
+
+
+  #6. Storing the result table
+  #6.A Defining storage settings
+  statistical_result_portfolio_difference_file_name = f"Results_FF1_{portfolio_factor}_Top_Flop_difference.xlsx"
+  statistical_result_portfolio_difference_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{statistical_result_portfolio_difference_file_name}'
+
+  #6.B Storing the file as an Excel template
+  statistical_result_table_portfolio_difference.to_excel(
+      statistical_result_portfolio_difference_file_path,
+      sheet_name="stistical_result_FF1_TMF"
+  )
+
+
+# c. Statistical metrics of benchmark
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n')
+
+print(f'\nProcessing benchmark')
+
+#Creation of an empty data table for all statistical results
+statistical_result_table_benchmark = pd.DataFrame()
+
+#1. Retrieving the necessary data files
+#1.A Benchmark return file all ten years
+benchmark_table_file_name = f'Portfolio_returns_benchmark_2015_2024.csv'
+benchmark_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{benchmark_table_file_name}'
+benchmark_table = pd.read_csv(benchmark_table_file_path)
+
+#1.B MKT file (contains benchmark and riskfree rate return)
+mkt_table_file_file_name = f'MKT_riskpremium_table_all_years.csv'
+mkt_table_file_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
+mkt_table = pd.read_csv(mkt_table_file_file_path)
+
+
+#2. Creating a dictionary with all statistical results
+statistical_benchmark_result_dic = {}
+
+
+#3. Calculation of CAGR
+print('Calculation of CAGR')
+statistical_benchmark_result_dic['CAGR'] = cagr_calc(
+    portfolio_file_name=benchmark_table,
+    return_factor_column_name='return_factor'
+)
+
+
+#4. Calculation of Standard Deviation
+print('Calculation of Volatility')
+statistical_benchmark_result_dic['Volatility'] = ann_volatility_calc(
+    portfolio_file_name=benchmark_table,
+    monthly_portfolio_return_column_name='monthly_portfolio_return'
+)
+
+
+#5. Calculation of Max Draw Down
+print('Calculation of Max Draw Down')
+statistical_benchmark_result_dic['Max Draw Down'] = max_draw_down_calc(
+    portfolio_file_name=benchmark_table,
+    monthly_return_factor_column_name='return_factor'
+      )
+
+
+#6. Calculation of Sharpe Ratio
+print('Calculation of Sharpe Ratio')
+statistical_benchmark_result_dic['Sharpe Ratio'] = sharpe_ratio_calc(
+    portfolio_file_name=mkt_table,
+    monthly_portfolio_return_column_name='monthly_portfolio_return',
+    riskfree_rate_column_name='monthly_Riskfree_rate'
+)
+
+
+#7. Calculation of Probabilistic Sharpe Ratio
+print('Calculation of Probabilistic Sharpe Ratio')
+statistical_benchmark_result_dic['Probabilistic Sharpe Ratio'] = psr(
+    portfolio_file_name=mkt_table,
+    monthly_portfolio_return_column_name='monthly_portfolio_return',
+    riskfree_rate_column_name='monthly_Riskfree_rate',
+    benchmark_sr=0.0
+)
+
+
+#8. Skewness and kurtosis adjusted Sharpe Ratio (SKASR)
+print('Calculation of Skewness and kurtosis adjusted Sharpe Ratio (SKASR)')
+statistical_benchmark_result_dic['Adjusted Sharpe Ratio'] = ska_sharpe_ratio_calc(
+    portfolio_file_name=mkt_table,
+    monthly_portfolio_return_column_name='monthly_portfolio_return',
+    riskfree_rate_column_name='monthly_Riskfree_rate',
+    z_c=-1.96
+)
+
+
+#9. Adding all results in on the result table
+print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
+statistical_result_table_benchmark['nouse'] = pd.Series(statistical_benchmark_result_dic)
+
+
+#10. Storing the result table
+#10.A Defining storage settings
+stistical_result_benchmark_file_name = f"Results_FF1_Benchmark.xlsx"
+stistical_result_benchmark_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{stistical_result_benchmark_file_name}'
+
+#10.B Storing the file as an Excel template
+statistical_result_table_benchmark.to_excel(
+    stistical_result_benchmark_file_path,
+    sheet_name="stistical_result_ben_FF1"
+)
+
+print(f'Storage of the result tables was successfut\nStorage path: {stistical_result_benchmark_file_path}')
+
+
+# d. Statistical metrics of factor portfolios within market regimes calculations
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+for market_regime in range(number_market_regimes):
+  print(f'\nProcessing market regime {market_regime}')
+
+  #Iteration over all portfolio factors
+  for portfolio_factor in portfolio_factor_list:
+
+    #Iteration over all kinds of portfolios for a specific portfolio factor
+    for portfolio_kind in portfolio_kind_list:
+
+      #Creation of an empty data table for all statistical results of a specific portfolio factor and kind
+      statistical_portfolio_regime_result_table = pd.DataFrame()
+
+      #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+      for nomalising_procedure in nomalising_procedure_list:
+
+        print(f'\nProcessing {portfolio_factor}-{portfolio_kind}-combination for normalising procedure {nomalising_procedure}')
+
+        #1. Retrieving the necessary data files
+        #1.A Factor portfolio file
+        factor_portfoio_table_file_name = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
+        factor_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{factor_portfoio_table_file_name}'
+        factor_portfoio_table = pd.read_csv(factor_portfoio_table_file_path)
+
+        #1.B Market regime table
+        market_regime_table_file_name = f'2_Regime_HMM_Single_Results_{market_regime}.csv'
+        market_regime_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{market_regime_table_file_name}'
+        market_regime_table = pd.read_csv(market_regime_table_file_path)
+
+
+        #2. Creating a portfolio table for a single market regime frequence
+        #2.A Exclusion of all unnecessary columns in both lists
+        factor_portfoio_table = factor_portfoio_table[['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'monthly_portfolio_return']].copy()
+        market_regime_table = market_regime_table[['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'regime']].copy()
+
+        #2.B Merging both tables into one table
+        portfolio_regime_table = pd.merge(
+            market_regime_table,
+            factor_portfoio_table,
+            on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+            how='left'
+        )
+
+        #2.C Calculation of the necessary time series return columns for the market regime
+        portfolio_regime_table = portfolio_regime_table.sort_values(by=['Year', 'Month'])
+        portfolio_regime_table[f'Regime_{market_regime}_Return_factor'] = portfolio_regime_table['monthly_portfolio_return'] + 1
+        portfolio_regime_table[f'Time_series_Regime_{market_regime}_Return'] = portfolio_regime_table[f'Regime_{market_regime}_Return_factor'].cumprod()
+        portfolio_regime_table[f'Time_series_Regime_{market_regime}_Return'] = portfolio_regime_table[f'Time_series_Regime_{market_regime}_Return'] - 1
+
+
+        #3. Creating a dictionary with all statistical results
+        statistical_regime_result_dic = {}
+
+
+        #4. Calculation of CAGR
+        print('Calculation of CAGR')
+        statistical_regime_result_dic['CAGR'] = cagr_calc(
+            portfolio_file_name=portfolio_regime_table,
+            return_factor_column_name=f'Regime_{market_regime}_Return_factor'
+        )
+
+
+        #5. Calculation of Standard Deviation
+        print('Calculation of Volatility')
+        statistical_regime_result_dic['Volatility'] = ann_volatility_calc(
+            portfolio_file_name=portfolio_regime_table,
+            monthly_portfolio_return_column_name='monthly_portfolio_return'
+        )
+
+
+        #6. Calculation of Max Draw Down
+        print('Calculation of Max Draw Down')
+        statistical_regime_result_dic['Max Draw Down'] = max_draw_down_calc(
+            portfolio_file_name=portfolio_regime_table,
+            monthly_return_factor_column_name=f'Regime_{market_regime}_Return_factor'
+        )
+
+
+        #7. Adding all results in on the result table
+        print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
+        statistical_portfolio_regime_result_table[nomalising_procedure] = pd.Series(statistical_regime_result_dic)
+
+
+      #8. Storing files
+      #8.A Storing the calculation table
+      #8.A.1 Defining storage settings
+      regime_calculation_file_name = f"Results_FF1_Calc_table_{portfolio_factor}_{portfolio_kind}_{nomalising_procedure}_Regime_{market_regime}.csv"
+      regime_calculation_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{regime_calculation_file_name}'
+
+      #8.A.2 Storing the file as an Excel template
+      portfolio_regime_table.to_csv(regime_calculation_file_path, index=False)
+
+
+      #8.B Storing the result table
+      #8.B.1 Defining storage settings
+      statistical_result_portfolio_regime_file_name = f"Results_FF1_{portfolio_factor}_{portfolio_kind}_{nomalising_procedure}_Regime_{market_regime}.xlsx"
+      statistical_result_portfolio_regime_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{statistical_result_portfolio_regime_file_name}'
+
+      #8.B.2 Storing the file as an Excel template
+      statistical_portfolio_regime_result_table.to_excel(
+          statistical_result_portfolio_regime_file_path,
+          sheet_name="stistical_result_FF1_Regime"
+      )
+
+      print(f'Storage of the result tables was successfut\nStorage path statistical results: {statistical_result_portfolio_regime_file_path}\nStorage path statistical calculation tables:{regime_calculation_file_path}')
+
+
+# e. Statistical metrics of benchmark within market regimes calculations
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n')
+
+print(f'\nProcessing benchmark within market regimes')
+
+#Creation of an empty data table for all statistical results
+statistical_result_table_benchmark_regime = pd.DataFrame()
+
+
+for market_regime in range(number_market_regimes):
+  print(f'\nProcessing market regime {market_regime}')
+
+  #1. Retrieving the necessary data files
+  market_regime_benchmark_table_file_name = f'2_Regime_HMM_Single_Results_{market_regime}.csv'
+  market_regime_benchmark_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{market_regime_benchmark_table_file_name}'
+  market_regime_benchmark_table = pd.read_csv(market_regime_benchmark_table_file_path)
+
+
+  #2. Calculation of the necessary time series return columns for the market regime
+  market_regime_benchmark_table = market_regime_benchmark_table.sort_values(by=['Year', 'Month'])
+  market_regime_benchmark_table[f'Regime_{market_regime}_Return_factor'] = market_regime_benchmark_table['monthly_portfolio_return'] + 1
+  market_regime_benchmark_table[f'Time_series_Regime_{market_regime}_Return'] = market_regime_benchmark_table[f'Regime_{market_regime}_Return_factor'].cumprod()
+  market_regime_benchmark_table[f'Time_series_Regime_{market_regime}_Return'] = market_regime_benchmark_table[f'Time_series_Regime_{market_regime}_Return'] - 1
+
+
+  #3. Creating a dictionary with all statistical results
+  statistical_benchmark_regime_result_dic = {}
+
+
+  #4. Calculation of CAGR
+  print('Calculation of CAGR')
+  statistical_benchmark_regime_result_dic['CAGR'] = cagr_calc(
+      portfolio_file_name=market_regime_benchmark_table,
+      return_factor_column_name=f'Regime_{market_regime}_Return_factor'
+  )
+
+
+  #5. Calculation of Standard Deviation
+  print('Calculation of Volatility')
+  statistical_benchmark_regime_result_dic['Volatility'] = ann_volatility_calc(
+      portfolio_file_name=market_regime_benchmark_table,
+      monthly_portfolio_return_column_name='monthly_portfolio_return'
+  )
+
+
+  #6. Calculation of Max Draw Down
+  print('Calculation of Max Draw Down')
+  statistical_benchmark_regime_result_dic['Max Draw Down'] = max_draw_down_calc(
+      portfolio_file_name=market_regime_benchmark_table,
+      monthly_return_factor_column_name=f'Regime_{market_regime}_Return_factor'
+  )
+
+
+  #7. Adding all results in on the result table
+  print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
+  statistical_result_table_benchmark_regime['nouse'] = pd.Series(statistical_benchmark_regime_result_dic)
+
+
+  #8. Storing files
+  #8.A Storing the calculation table
+  #8.A.1 Defining storage settings
+  regime_calculation_benchmark_file_name = f"Results_FF1_Calc_table_Benchmark_Regime_{market_regime}.csv"
+  regime_calculation_benchmark_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/{regime_calculation_benchmark_file_name}'
+
+  #8.A.2 Storing the file as an Excel template
+  market_regime_benchmark_table.to_csv(regime_calculation_benchmark_file_path, index=False)
+
+  print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables:{regime_calculation_benchmark_file_path}')
+
+
+  #8.B Storing the result table
+  #8.B.1 Defining storage settings
+  statistical_result_benchmark_regime_file_name = f"Results_FF1_Benchmark_Regime_{market_regime}.xlsx"
+  statistical_result_benchmark_regime_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{statistical_result_benchmark_regime_file_name}'
+
+  #8.B.2 Storing the file as an Excel template
+  statistical_result_table_benchmark_regime.to_excel(
+      statistical_result_benchmark_regime_file_path,
+      sheet_name="stistical_result_ben_FF1_Regime"
+  )
+
+  print(f'Storage of the result tables was successfut\nStorage path statistical results: {statistical_result_benchmark_regime_file_path}')
+
+print(f'\n\n=====================================================================================\nAll calculations for FF1 are done. Starting with calculations for FF2\n=====================================================================================\n\n')
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Statistical results (calculation) for research question 2
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# a. Visualising factor premiums
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'Creating a grafic of portfolio returns premium of all years')
+
+#Iteration over all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+
+  #Iteration over all kinds of portfolios for a specific portfolio factor
+  for portfolio_kind in portfolio_kind_list:
+
+    mpl.figure(figsize=(12, 6))
+
+    #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+    for nomalising_procedure in nomalising_procedure_list:
+
+      print(f'\nProcessing {portfolio_factor}-{portfolio_kind}-combination for normalising procedure {nomalising_procedure}\nAdding all normalising procedures in a grafic table')
+
+      #1. Retrieving the necessary data files
+      factor_portfoio_difference_table_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+      factor_portfoio_difference_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_difference_table_file_name}'
+      factor_portfoio_difference_table = pd.read_csv(factor_portfoio_difference_table_file_path)
+      factor_portfoio_difference_table_copy = factor_portfoio_difference_table.copy()
+
+
+      #2 Creating a X-axes for the time line
+      factor_portfoio_difference_table_copy['X_axes'] = factor_portfoio_difference_table_copy['Year'].astype(str) + '-' + factor_portfoio_difference_table_copy['Month'].astype(str).str.zfill(2)
+
+
+      #3. Creating the table and adding the result for the current normalising procedure
+      #Note: the time series return is multiplied by 100 to show it as a percent result
+      mpl.plot(factor_portfoio_difference_table_copy['X_axes'], factor_portfoio_difference_table_copy['Return_Time_series_premium'] * 100, label=f'Nomalising procedure: {nomalising_procedure}')
+
+
+    print(f'All normalising procedure kinds of {portfolio_factor}-{portfolio_kind}-combination are added.\n')
+
+
+    #4. Setting of global parameters of the graphic
+    mpl.title(f'Portfolio return premium for {portfolio_factor}-{portfolio_kind}-combination', fontsize=14, fontweight='bold')
+    mpl.xlabel('Observation periode (Year-Month)', fontsize=12)
+    mpl.ylabel('Time series return (in %)', fontsize=12)
+    mpl.xticks(rotation=45, ha='right')
+    mpl.grid(True, linestyle=':', alpha=0.6)
+    mpl.legend(loc='upper left', bbox_to_anchor=(1.05, 1), title=f'Portfolio: {portfolio_factor}-{portfolio_kind}-combination')
+    mpl.tight_layout()
+    x_axes = mpl.gca()
+    for i, label in enumerate(x_axes.get_xticklabels()):
+      if i % 6 != 0:
+        label.set_visible(False)
+
+
+    #5. Storing the graphic
+    result_return_premium_grafic_name = f'Portfolio_retun_premium_{portfolio_factor}_{portfolio_kind}.png'
+    result_return_premium_grafic_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_grafics/{result_return_premium_grafic_name}'
+    mpl.savefig(result_return_premium_grafic_path, dpi=300)
+
+
+    mpl.close()
+
+    print(f'Graphic for {portfolio_factor}-{portfolio_kind}-combination is successfully processed. Storage path: {result_return_premium_grafic_path}\n')
+
+
+# b. Spanning-tests
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+# b.1 Spanning-test combination portfolio
+
+print(f'\n\n')
+
+#Creation of an empty data table for all statistical results
+statistical_result_table_spanning_tests_combination = pd.DataFrame()
+
+#Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+for nomalising_procedure in nomalising_procedure_list:
+  print(f'\nProcessing spanning-test of the combination portfolio for normalising procedure {nomalising_procedure}')
+
+  #1. Retrieving the necessary data files
+  #1.A Combination Portfolio
+  combination_portfoio_table_file_name = f'Return_premium_table_combination_{nomalising_procedure}.csv'
+  combination_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/combination/{combination_portfoio_table_file_name}'
+  combination_portfoio_table = pd.read_csv(combination_portfoio_table_file_path)
+  combination_portfoio_table_copy = combination_portfoio_table.copy()
+  combination_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_combination'}, inplace=True)
+  combination_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_combination']
+  combination_portfoio_regression_table = combination_portfoio_table_copy[combination_portfoio_table_necessary_columns].copy()
+
+  #1.B Value Portfolio
+  value_portfoio_table_file_name = f'Return_premium_table_value_{nomalising_procedure}.csv'
+  value_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/value/{value_portfoio_table_file_name}'
+  value_portfoio_table = pd.read_csv(value_portfoio_table_file_path)
+  value_portfoio_table_copy = value_portfoio_table.copy()
+  value_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_value'}, inplace=True)
+  value_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_value']
+  value_portfoio_regression_table = value_portfoio_table_copy[value_portfoio_table_necessary_columns].copy()
+
+  #1.C Quality Portfolio
+  quality_portfoio_table_file_name = f'Return_premium_table_quality_{nomalising_procedure}.csv'
+  quality_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/quality/{quality_portfoio_table_file_name}'
+  quality_portfoio_table = pd.read_csv(quality_portfoio_table_file_path)
+  quality_portfoio_table_copy = quality_portfoio_table.copy()
+  quality_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_quality'}, inplace=True)
+  quality_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_quality']
+  quality_portfoio_regression_table = quality_portfoio_table_copy[quality_portfoio_table_necessary_columns].copy()
+
+
+  #2. Creating a dictionary with all statistical results
+  statistical_spanning_tests_combination_dic = {}
+
+
+  #3. Creation of a single table with all required columns
+  #3.A First merg between combination and value portfolio file
+  merg_regression_table_comb_val = pd.merge(
+      combination_portfoio_regression_table,
+      value_portfoio_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  #3.B Second merge between the combination-value-file and the quality file
+  merg_regression_table = pd.merge(
+      merg_regression_table_comb_val,
+      quality_portfoio_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+
+  #4. Calculation of the spanning test
+  print('Calculation of the spanning test')
+  spanning_test_comb_dic = spanning_test_comb_port_calc(
+      merg_portfolio_return_premium_file_name=merg_regression_table,
+      monthly_portfolio_return_premium_top_flop_column_name='Return_Premium_monthly_combination',
+      monthly_value_return_premium_column_name='Return_Premium_monthly_value',
+      monthly_quality_return_premium_column_name='Return_Premium_monthly_quality'
+  )
+
+  #4.A.1 Retrieving Alpha metrics of the regression
+  statistical_spanning_tests_combination_dic['Alpha'] = spanning_test_comb_dic['Alpha']
+  statistical_spanning_tests_combination_dic['Alpha-t-statistic'] = spanning_test_comb_dic['Alpha_t_stat']
+  statistical_spanning_tests_combination_dic['Alpha-p-value'] = spanning_test_comb_dic['Alpha_p_value']
+
+  #4.A.2 Retrieving Beta metrics of the regression for the value factor
+  statistical_spanning_tests_combination_dic[f'𝛽-Value-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_value_Beta']
+  statistical_spanning_tests_combination_dic[f'𝛽-t-statistic-Value-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_value_t_stat']
+  statistical_spanning_tests_combination_dic[f'𝛽-p-value-Value-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_value_p_value']
+
+  #4.A.3 Retrieving Beta metrics of the regression for the quality factor
+  statistical_spanning_tests_combination_dic[f'𝛽-Quality-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_quality_Beta']
+  statistical_spanning_tests_combination_dic[f'𝛽-t-statistic-Quality-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_quality_t_stat']
+  statistical_spanning_tests_combination_dic[f'𝛽-p-value-Quality-Factor'] = spanning_test_comb_dic[f'Return_Premium_monthly_quality_p_value']
+
+  #4.A.4 Retrieving regression metrics
+  statistical_spanning_tests_combination_dic['R²'] = spanning_test_comb_dic['R_Square']
+  statistical_spanning_tests_combination_dic['t-statistic_lag'] = spanning_test_comb_dic['t-statistic_lag']
+
+
+  #5. Adding all results in on the result table
+  print(f'\nCalculation of the regression was successful\n\nStart storage of the result tables')
+  statistical_result_table_spanning_tests_combination[f'{nomalising_procedure}'] = pd.Series(statistical_spanning_tests_combination_dic)
+
+
+  #6. Storing files
+  #6.A Storing the calculation table
+  #6.A.1 Defining storage settings
+  spanning_tests_combination_file_name = f"Results_FF2_spanning_table_combination_{nomalising_procedure}.csv"
+  spanning_tests_combination_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{spanning_tests_combination_file_name}'
+
+  #6.A.2 Storing the file as an Excel template
+  merg_regression_table.to_csv(spanning_tests_combination_file_path, index=False)
+
+  print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables:{spanning_tests_combination_file_path}')
+
+
+#6.B Storing the result table
+#6.B.1 Defining storage settings
+statistical_result_spanning_tests_combination_file_name = f"Results_FF2_spanning_combination.xlsx"
+statistical_result_spanning_tests_combination_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF2/{statistical_result_spanning_tests_combination_file_name}'
+
+#6.B.2 Storing the file as an Excel template
+statistical_result_table_spanning_tests_combination.to_excel(
+    statistical_result_spanning_tests_combination_file_path,
+    sheet_name="stistical_result_FF2_span_comb"
+)
+
+print(f'Storage of the result tables was successfut\nStorage path statistical results: {statistical_result_spanning_tests_combination_file_path}')
+
+
+# b.2 Spanning-test value and quality portfolio
+
+print(f'\n\n')
+
+#Creation of an empty data table for all statistical results
+statistical_result_table_spanning_tests_value = pd.DataFrame()
+statistical_result_table_spanning_tests_quality = pd.DataFrame()
+
+#Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+for nomalising_procedure in nomalising_procedure_list:
+  print(f'\nProcessing spanning-test of the value and quality portfolio for normalising procedure {nomalising_procedure}')
+
+  #1. Retrieving the necessary data files
+  #1.A Value Portfolio and its metric portfolio
+  #1.A.1 Value Portfolio
+  value_table_file_name = f'Return_premium_table_value_{nomalising_procedure}.csv'
+  value_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/value/{value_table_file_name}'
+  value_table = pd.read_csv(value_table_file_path)
+  value_table_copy = value_table.copy()
+  value_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_value'}, inplace=True)
+  value_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_value']
+  value_regression_table = value_table_copy[value_table_necessary_columns].copy()
+
+  #1.A.2 Metric: Book_to_Price
+  value_book_to_price_table_file_name = f'Return_premium_table_Book_to_Price_z_Wert_{nomalising_procedure}.csv'
+  value_book_to_price_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Book_to_Price_z_Wert/{value_book_to_price_table_file_name}'
+  value_book_to_price_table = pd.read_csv(value_book_to_price_table_file_path)
+  value_book_to_price_table_copy = value_book_to_price_table.copy()
+  value_book_to_price_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Book_to_Price'}, inplace=True)
+  value_book_to_price_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Book_to_Price']
+  value_book_to_price_regression_table = value_book_to_price_table_copy[value_book_to_price_table_necessary_columns].copy()
+
+  #1.A.3 Metric: Cashflow_to_Price
+  value_cashflow_to_price_table_file_name = f'Return_premium_table_Cashflow_to_Price_z_Wert_{nomalising_procedure}.csv'
+  value_cashflow_to_price_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Cashflow_to_Price_z_Wert/{value_cashflow_to_price_table_file_name}'
+  value_cashflow_to_price_table = pd.read_csv(value_cashflow_to_price_table_file_path)
+  value_cashflow_to_price_table_copy = value_cashflow_to_price_table.copy()
+  value_cashflow_to_price_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Cashflow_to_Price'}, inplace=True)
+  value_cashflow_to_price_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Cashflow_to_Price']
+  value_cashflow_to_price_regression_table = value_cashflow_to_price_table_copy[value_cashflow_to_price_table_necessary_columns].copy()
+
+  #1.A.4 Metric: Earnings_Yield
+  value_earnings_yield_table_file_name = f'Return_premium_table_Earnings_Yield_z_Wert_{nomalising_procedure}.csv'
+  value_earnings_yield_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Earnings_Yield_z_Wert/{value_earnings_yield_table_file_name}'
+  value_earnings_yield_table = pd.read_csv(value_earnings_yield_table_file_path)
+  value_earnings_yield_table_copy = value_earnings_yield_table.copy()
+  value_earnings_yield_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Earnings_Yield'}, inplace=True)
+  value_earnings_yield_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Earnings_Yield']
+  value_earnings_yield_regression_table = value_earnings_yield_table_copy[value_earnings_yield_table_necessary_columns].copy()
+
+  #1.A.5 Metric: EBITDA_to_Enterprisevalue
+  value_ebitda_to_enterprisevalue_table_file_name = f'Return_premium_table_EBITDA_to_Enterprisevalue_z_Wert_{nomalising_procedure}.csv'
+  value_ebitda_to_enterprisevalue_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/EBITDA_to_Enterprisevalue_z_Wert/{value_ebitda_to_enterprisevalue_table_file_name}'
+  value_ebitda_to_enterprisevalue_table = pd.read_csv(value_ebitda_to_enterprisevalue_table_file_path)
+  value_ebitda_to_enterprisevalue_table_copy = value_ebitda_to_enterprisevalue_table.copy()
+  value_ebitda_to_enterprisevalue_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_EBITDA_to_Enterprisevalue'}, inplace=True)
+  value_ebitda_to_enterprisevalue_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_EBITDA_to_Enterprisevalue']
+  value_ebitda_to_enterprisevalue_regression_table = value_ebitda_to_enterprisevalue_table_copy[value_ebitda_to_enterprisevalue_table_necessary_columns].copy()
+
+
+  #1.B Quality Portfolio and it's metric portfolio
+  #1.B.1 Quality Portfolio
+  quality_table_file_name = f'Return_premium_table_quality_{nomalising_procedure}.csv'
+  quality_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/quality/{quality_table_file_name}'
+  quality_table = pd.read_csv(quality_table_file_path)
+  quality_table_copy = quality_table.copy()
+  quality_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_quality'}, inplace=True)
+  quality_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_quality']
+  quality_regression_table = quality_table_copy[quality_table_necessary_columns].copy()
+
+  #1.B.2 Metric: Accurals
+  quality_accurals_table_file_name = f'Return_premium_table_Accurals_z_Wert_{nomalising_procedure}.csv'
+  quality_accurals_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Accurals_z_Wert/{quality_accurals_table_file_name}'
+  quality_accurals_table = pd.read_csv(quality_accurals_table_file_path)
+  quality_accurals_table_copy = quality_accurals_table.copy()
+  quality_accurals_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Accurals'}, inplace=True)
+  quality_accurals_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Accurals']
+  quality_accurals_regression_table = quality_accurals_table_copy[quality_accurals_table_necessary_columns].copy()
+
+  #1.B.3 Metric: Delta_Gross_Profit_Margin
+  quality_delta_gross_profit_margin_table_file_name = f'Return_premium_table_Delta_Gross_Profit_Margin_z_Wert_{nomalising_procedure}.csv'
+  quality_delta_gross_profit_margin_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Delta_Gross_Profit_Margin_z_Wert/{quality_delta_gross_profit_margin_table_file_name}'
+  quality_delta_gross_profit_margin_table = pd.read_csv(quality_delta_gross_profit_margin_table_file_path)
+  quality_delta_gross_profit_margin_table_copy = quality_delta_gross_profit_margin_table.copy()
+  quality_delta_gross_profit_margin_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Delta_Gross_Profit_Margin'}, inplace=True)
+  quality_delta_gross_profit_margin_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Delta_Gross_Profit_Margin']
+  quality_delta_gross_profit_margin_regression_table = quality_delta_gross_profit_margin_table_copy[quality_delta_gross_profit_margin_table_necessary_columns].copy()
+
+  #1.B.4 Metric: Leverage
+  quality_leverage_table_file_name = f'Return_premium_table_Leverage_z_Wert_{nomalising_procedure}.csv'
+  quality_leverage_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Leverage_z_Wert/{quality_leverage_table_file_name}'
+  quality_leverage_table = pd.read_csv(quality_leverage_table_file_path)
+  quality_leverage_table_copy = quality_leverage_table.copy()
+  quality_leverage_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Leverage'}, inplace=True)
+  quality_leverage_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Leverage']
+  quality_leverage_regression_table = quality_leverage_table_copy[quality_leverage_table_necessary_columns].copy()
+
+  #1.B.5 Metric: Return_on_Assets
+  quality_return_on_assets_table_file_name = f'Return_premium_table_Return_on_Assets_z_Wert_{nomalising_procedure}.csv'
+  quality_return_on_assets_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Return_on_Assets_z_Wert/{quality_return_on_assets_table_file_name}'
+  quality_return_on_assets_table = pd.read_csv(quality_return_on_assets_table_file_path)
+  quality_return_on_assets_table_copy = quality_return_on_assets_table.copy()
+  quality_return_on_assets_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Return_on_Assets'}, inplace=True)
+  quality_return_on_assets_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Return_on_Assets']
+  quality_return_on_assets_regression_table = quality_return_on_assets_table_copy[quality_return_on_assets_table_necessary_columns].copy()
+
+
+  #2. Creating a dictionary with all statistical results
+  statistical_spanning_tests_value_dic = {}
+  statistical_spanning_tests_quality_dic = {}
+
+
+  #3. Creation of a single table with all required columns
+  #3.A Value Portfolio
+  #3.A.1 First merge between value and first single metric portfolio file
+  merg_regression_table_val_1 = pd.merge(
+      value_regression_table,
+      value_book_to_price_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  ##3.A.2 Second merge between previous merge portfolio and second single metric portfolio file
+  merg_regression_table_val_2 = pd.merge(
+      merg_regression_table_val_1,
+      value_cashflow_to_price_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  #3.A.3 Third merge between previous merge portfolio and second third metric portfolio file
+  merg_regression_table_val_3 = pd.merge(
+      merg_regression_table_val_2,
+      value_earnings_yield_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  #3.A.4 Fourth merge between previous merge portfolio and fourth third metric portfolio file
+  merg_regression_table_value = pd.merge(
+      merg_regression_table_val_3,
+      value_ebitda_to_enterprisevalue_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+
+  #3.B Quality Portfolio
+  #3.B.1 First merge between quality and first single metric portfolio file
+  merg_regression_table_qual_1 = pd.merge(
+      quality_regression_table,
+      quality_accurals_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  ##3.B.2 Second merge between previous merge portfolio and second single metric portfolio file
+  merg_regression_table_qual_2 = pd.merge(
+      merg_regression_table_qual_1,
+      quality_delta_gross_profit_margin_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  #3.B.3 Third merge between previous merge portfolio and second third metric portfolio file
+  merg_regression_table_qual_3 = pd.merge(
+      merg_regression_table_qual_2,
+      quality_leverage_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+  #3.B.4 Fourth merge between previous merge portfolio and fourth third metric portfolio file
+  merg_regression_table_quality = pd.merge(
+      merg_regression_table_qual_3,
+      quality_return_on_assets_regression_table,
+      on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
+      how='left'
+  )
+
+
+  #4. Calculation of the spanning test
+  #4.A Value Portfolio
+  print('Calculation of the spanning test - Value Portfolio')
+  spanning_test_value_dic = spanning_test_v_q_port_calc(
+      merg_portfolio_return_premium_file_name=merg_regression_table_value,
+      monthly_portfolio_return_premium_top_flop_column_name='Return_Premium_monthly_value',
+      monthly_metric1_return_premium_column_name='Return_Premium_monthly_Book_to_Price',
+      monthly_metric2_return_premium_column_name='Return_Premium_monthly_Cashflow_to_Price',
+      monthly_metric3_return_premium_column_name='Return_Premium_monthly_Earnings_Yield',
+      monthly_metric4_return_premium_column_name='Return_Premium_monthly_EBITDA_to_Enterprisevalue'
+  )
+
+  #4.B.1 Retrieving Alpha metrics of the regression
+  statistical_spanning_tests_value_dic['Alpha'] = spanning_test_value_dic['Alpha']
+  statistical_spanning_tests_value_dic['Alpha-t-statistic'] = spanning_test_value_dic['Alpha_t_stat']
+  statistical_spanning_tests_value_dic['Alpha-p-value'] = spanning_test_value_dic['Alpha_p_value']
+
+  #4.B.2 Retrieving Beta metrics of the regression
+  statistical_spanning_tests_value_dic[f'𝛽-Book_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Book_to_Price_Beta']
+  statistical_spanning_tests_value_dic[f'𝛽-t-statistic-Book_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Book_to_Price_t_stat']
+  statistical_spanning_tests_value_dic[f'𝛽-p-value-Book_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Book_to_Price_p_value']
+
+  statistical_spanning_tests_value_dic[f'𝛽-Cashflow_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Cashflow_to_Price_Beta']
+  statistical_spanning_tests_value_dic[f'𝛽-t-statistic-Cashflow_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Cashflow_to_Price_t_stat']
+  statistical_spanning_tests_value_dic[f'𝛽-p-value-Cashflow_to_Price'] = spanning_test_value_dic[f'Return_Premium_monthly_Cashflow_to_Price_p_value']
+
+  statistical_spanning_tests_value_dic[f'𝛽-Earnings_Yield'] = spanning_test_value_dic[f'Return_Premium_monthly_Earnings_Yield_Beta']
+  statistical_spanning_tests_value_dic[f'𝛽-t-statistic-Earnings_Yield'] = spanning_test_value_dic[f'Return_Premium_monthly_Earnings_Yield_t_stat']
+  statistical_spanning_tests_value_dic[f'𝛽-p-value-Earnings_Yield'] = spanning_test_value_dic[f'Return_Premium_monthly_Earnings_Yield_p_value']
+
+  statistical_spanning_tests_value_dic[f'𝛽-EBITDA_to_Enterprisevalue'] = spanning_test_value_dic[f'Return_Premium_monthly_EBITDA_to_Enterprisevalue_Beta']
+  statistical_spanning_tests_value_dic[f'𝛽-t-statistic-EBITDA_to_Enterprisevalue'] = spanning_test_value_dic[f'Return_Premium_monthly_EBITDA_to_Enterprisevalue_t_stat']
+  statistical_spanning_tests_value_dic[f'𝛽-p-value-EBITDA_to_Enterprisevalue'] = spanning_test_value_dic[f'Return_Premium_monthly_EBITDA_to_Enterprisevalue_p_value']
+
+  #4.B.4 Retrieving regression metrics
+  statistical_spanning_tests_value_dic['R²'] = spanning_test_value_dic['R_Square']
+  statistical_spanning_tests_value_dic['t-statistic_lag'] = spanning_test_value_dic['t-statistic_lag']
+
+  print('Calculation of the spanning test was successful- Value Portfolio')
+
+
+  #4.B Quality Portfolio
+  print('Calculation of the spanning test - Quality Portfolio')
+  spanning_test_quality_dic = spanning_test_v_q_port_calc(
+      merg_portfolio_return_premium_file_name=merg_regression_table_quality,
+      monthly_portfolio_return_premium_top_flop_column_name='Return_Premium_monthly_quality',
+      monthly_metric1_return_premium_column_name='Return_Premium_monthly_Accurals',
+      monthly_metric2_return_premium_column_name='Return_Premium_monthly_Delta_Gross_Profit_Margin',
+      monthly_metric3_return_premium_column_name='Return_Premium_monthly_Leverage',
+      monthly_metric4_return_premium_column_name='Return_Premium_monthly_Return_on_Assets'
+  )
+
+  #4.B.1 Retrieving Alpha metrics of the regression
+  statistical_spanning_tests_quality_dic['Alpha'] = spanning_test_quality_dic['Alpha']
+  statistical_spanning_tests_quality_dic['Alpha-t-statistic'] = spanning_test_quality_dic['Alpha_t_stat']
+  statistical_spanning_tests_quality_dic['Alpha-p-value'] = spanning_test_quality_dic['Alpha_p_value']
+
+  #4.B.2 Retrieving Beta metrics of the regression
+  statistical_spanning_tests_quality_dic[f'𝛽-Accurals'] = spanning_test_quality_dic[f'Return_Premium_monthly_Accurals_Beta']
+  statistical_spanning_tests_quality_dic[f'𝛽-t-statistic-Accurals'] = spanning_test_quality_dic[f'Return_Premium_monthly_Accurals_t_stat']
+  statistical_spanning_tests_quality_dic[f'𝛽-p-value-Accurals'] = spanning_test_quality_dic[f'Return_Premium_monthly_Accurals_p_value']
+
+  statistical_spanning_tests_quality_dic[f'𝛽-Delta_Gross_Profit_Margin'] = spanning_test_quality_dic[f'Return_Premium_monthly_Delta_Gross_Profit_Margin_Beta']
+  statistical_spanning_tests_quality_dic[f'𝛽-t-statistic-Delta_Gross_Profit_Margin'] = spanning_test_quality_dic[f'Return_Premium_monthly_Delta_Gross_Profit_Margin_t_stat']
+  statistical_spanning_tests_quality_dic[f'𝛽-p-value-Delta_Gross_Profit_Margin'] = spanning_test_quality_dic[f'Return_Premium_monthly_Delta_Gross_Profit_Margin_p_value']
+
+  statistical_spanning_tests_quality_dic[f'𝛽-Leverage'] = spanning_test_quality_dic[f'Return_Premium_monthly_Leverage_Beta']
+  statistical_spanning_tests_quality_dic[f'𝛽-t-statistic-Leverage'] = spanning_test_quality_dic[f'Return_Premium_monthly_Leverage_t_stat']
+  statistical_spanning_tests_quality_dic[f'𝛽-p-value-Leverage'] = spanning_test_quality_dic[f'Return_Premium_monthly_Leverage_p_value']
+
+  statistical_spanning_tests_quality_dic[f'𝛽-Return_on_Assets'] = spanning_test_quality_dic[f'Return_Premium_monthly_Return_on_Assets_Beta']
+  statistical_spanning_tests_quality_dic[f'𝛽-t-statistic-Return_on_Assets'] = spanning_test_quality_dic[f'Return_Premium_monthly_Return_on_Assets_t_stat']
+  statistical_spanning_tests_quality_dic[f'𝛽-p-value-Return_on_Assets'] = spanning_test_quality_dic[f'Return_Premium_monthly_Return_on_Assets_p_value']
+
+  #4.B.4 Retrieving regression metrics
+  statistical_spanning_tests_quality_dic['R²'] = spanning_test_quality_dic['R_Square']
+  statistical_spanning_tests_quality_dic['t-statistic_lag'] = spanning_test_quality_dic['t-statistic_lag']
+
+  print('Calculation of the spanning test was successful- Quality Portfolio')
+
+
+  #5. Adding all results in on the result table
+  print(f'\nCalculation of the regression was successful\n\nStart storage of the result tables')
+
+  #5.A Value Portfolio
+  statistical_result_table_spanning_tests_value[f'{nomalising_procedure}'] = pd.Series(statistical_spanning_tests_value_dic)
+
+  #5.B Quality Portfolio
+  statistical_result_table_spanning_tests_quality[f'{nomalising_procedure}'] = pd.Series(statistical_spanning_tests_quality_dic)
+
+
+  #6. Storing files
+  #6.A Storing the calculation table - Value Portfolio
+  #6.A.1 Defining storage settings - Value Portfolio
+  spanning_tests_value_file_name = f"Results_FF2_spanning_table_value_{nomalising_procedure}.csv"
+  spanning_tests_value_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{spanning_tests_value_file_name}'
+
+  #8.A.2 Storing the file as an Excel template - Value Portfolio
+  merg_regression_table_value.to_csv(spanning_tests_value_file_path, index=False)
+
+
+  #6.B Storage of the calculation table - Quality Portfolio
+  #6.B.1 Defining storage settings - Quality Portfolio
+  spanning_tests_quality_file_name = f"Results_FF2_spanning_table_quality_{nomalising_procedure}.csv"
+  spanning_tests_quality_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{spanning_tests_quality_file_name}'
+
+  #8.B.2 Storage of the file as an Excel template - Quality Portfolio
+  merg_regression_table_quality.to_csv(spanning_tests_quality_file_path, index=False)
+
+  print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables: \n1. Value: {spanning_tests_value_file_path}\n2. Quality: {spanning_tests_quality_file_path}')
+
+
+#6.C Storing the result table
+#6.C.1 Defining storage settings - Value Portfolio
+statistical_result_spanning_tests_value_file_name = f"Results_FF2_spanning_value.xlsx"
+statistical_result_spanning_tests_value_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF2/{statistical_result_spanning_tests_value_file_name}'
+
+#6.C.2 Storing the file as an Excel template - Value Portfolio
+statistical_result_table_spanning_tests_value.to_excel(
+    statistical_result_spanning_tests_value_file_path,
+    sheet_name="stistical_result_FF2_span_value"
+)
+
+
+#6.D Storing the result table
+#6.D.1 Defining storage settings - Quality Portfolio
+statistical_result_spanning_tests_quality_file_name = f"Results_FF2_spanning_quality.xlsx"
+statistical_result_spanning_tests_quality_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF2/{statistical_result_spanning_tests_quality_file_name}'
+
+#6.D.2 Storing the file as an Excel template - Quality Portfolio
+statistical_result_table_spanning_tests_quality.to_excel(
+    statistical_result_spanning_tests_quality_file_path,
+    sheet_name="stistical_result_FF2_span_quality"
+)
+
+print(f'Storage of the result tables was successfut\nStorage path statistical results: \n1. Value: {statistical_result_spanning_tests_value_file_path}\n2. Quality: {statistical_result_spanning_tests_quality_file_path}')
+
+
+
+# c. Time series 3-Factor-Fama-and-French-Regression
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n\n')
+# c.1 Time series 3-Factor-Fama-and-French-Regression - all 10 years
+
+#Iteration over all portfolio factors
+for portfolio_factor in portfolio_factor_list:
+
+  #Iteration over all kinds of portfolios for a specific portfolio factor
+  for portfolio_kind in portfolio_kind_list:
+
+    #Creation of an empty data table for all statistical results of a specific portfolio factor and kind
+    statistical_result_ffm_table = pd.DataFrame()
+
+    #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+    for nomalising_procedure in nomalising_procedure_list:
+
+      print(f'\nProcessing 3-Factor-Fama-and-French-Regression for {portfolio_factor}-portfolio for normalising procedure {nomalising_procedure}')
+
+      #1. Retrieving the necessary data files
+      #1.A Porfolio risk premium file
+      factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+      factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
+      factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+      factor_portfoio_table_return_premium_copy = factor_portfoio_table_return_premium.copy()
+      factor_portfoio_table_return_premium_copy.rename(columns={'Return_Premium_monthly': f'Return_Premium_monthly_{portfolio_factor}'}, inplace=True)
+      factor_portfoio_table_return_premium_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', f'Return_Premium_monthly_{portfolio_factor}']
+      factor_portfoio_ffm_table = factor_portfoio_table_return_premium_copy[factor_portfoio_table_return_premium_necessary_columns].copy()
+
+      #1.B Risk premium data files (MKT, SMB, WML)
+      #1.B.1 Market risk premium file
+      #Note: Necessary column: MKT_Riskpremium
+      mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
+      mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
+      mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+      mkt_portfolio_tabel_copy = mkt_portfolio_tabel.copy()
+      mkt_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'MKT_Riskpremium']
+      mkt_ffm_table = mkt_portfolio_tabel_copy[mkt_portfolio_tabel_necessary_columns].copy()
+
+      #1.B.2 SMB and WML risk premium file
+      #Note: Necessary column SMB: SMB_Riskpremium_monthly
+      #Note: Necessary column WML: WML_Riskpremium_monthly
+      smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
+      smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
+      smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+      smb_wml_portfolio_tabel_copy = smb_wml_portfolio_tabel.copy()
+      smb_wml_portfolio_tabel_copy.rename(columns={'Datum_Monatsende_current_year': 'Datum_Monatsende', 'Year_current_year': 'Year'}, inplace=True)
+      smb_wml_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'SMB_Riskpremium_monthly', 'WML_Riskpremium_monthly']
+      smb_wml_ffm_table = smb_wml_portfolio_tabel_copy[smb_wml_portfolio_tabel_necessary_columns].copy()
+
+
+      #2. Creating a dictionary with all statistical results
+      statistical_result_ffm_dic = {}
+
+
+      #3. Creation of a single table with all required columns
+      #3.A First merge between factor portfolio table and mkt table file
+      merg_ffm_1 = pd.merge(
+          factor_portfoio_ffm_table,
+          mkt_ffm_table,
+          on=['Rebalancing_Jahr', 'Year', 'Month'],
+          how='left'
+      )
+
+      #3.B Second merge between merg_ffm_1 table and smb_wml_ffm_table
+      merg_ffm_regression = pd.merge(
+          merg_ffm_1,
+          smb_wml_ffm_table,
+          on=['Rebalancing_Jahr', 'Year', 'Month'],
+          how='left'
+      )
+
+
+      #4. Calculation of 3-Factor-Fama-and-French-Regression
+      print('Calculation of 3-Factor-Fama-and-French-Regression')
+      ffm_dic = ffm_calc(
+          merg_portfolio_return_premium_file_name=merg_ffm_regression,
+          monthly_portfolio_return_premium_top_flop_column_name=f'Return_Premium_monthly_{portfolio_factor}',
+          monthly_mkt_return_premium_column_name='MKT_Riskpremium',
+          monthly_smb_return_premium_column_name='SMB_Riskpremium_monthly',
+          monthly_wml_return_premium_column_name='WML_Riskpremium_monthly'
+      )
+
+      #4.A.1 Retrieving Alpha metrics of the regression
+      statistical_result_ffm_dic['Alpha'] = ffm_dic['Alpha']
+      statistical_result_ffm_dic['Alpha-t-statistic'] = ffm_dic['Alpha_t_stat']
+      statistical_result_ffm_dic['Alpha-p-value'] = ffm_dic['Alpha_p_value']
+
+      #4.A.2 Retrieving Beta MKT
+      statistical_result_ffm_dic[f'𝛽-MKT'] = ffm_dic[f'MKT_Riskpremium_Beta']
+      statistical_result_ffm_dic[f'𝛽-t-statistic-MKT'] = ffm_dic[f'MKT_Riskpremium_t_stat']
+      statistical_result_ffm_dic[f'𝛽-p-value-MKT'] = ffm_dic[f'MKT_Riskpremium_p_value']
+
+      #4.A.3 Retrieving Beta SMB
+      statistical_result_ffm_dic[f'𝛽-SMB'] = ffm_dic[f'SMB_Riskpremium_monthly_Beta']
+      statistical_result_ffm_dic[f'𝛽-t-statistic-SMB'] = ffm_dic[f'SMB_Riskpremium_monthly_t_stat']
+      statistical_result_ffm_dic[f'𝛽-p-value-SMB'] = ffm_dic[f'SMB_Riskpremium_monthly_p_value']
+
+      #4.A.2 Retrieving Beta WML
+      statistical_result_ffm_dic[f'𝛽-WML'] = ffm_dic[f'WML_Riskpremium_monthly_Beta']
+      statistical_result_ffm_dic[f'𝛽-t-statistic-WML'] = ffm_dic[f'WML_Riskpremium_monthly_t_stat']
+      statistical_result_ffm_dic[f'𝛽-p-value-WML'] = ffm_dic[f'WML_Riskpremium_monthly_p_value']
+
+      #4.A.4 Retrieving regression metrics
+      statistical_result_ffm_dic['R²'] = ffm_dic['R_Square']
+      statistical_result_ffm_dic['t-statistic_lag'] = ffm_dic['t-statistic_lag']
+
+
+      #5. Adding all results in on the result table
+      print(f'\nCalculation of the regression was successful\n\nStart storage of the result tables')
+      statistical_result_ffm_table[f'{nomalising_procedure}'] = pd.Series(statistical_result_ffm_dic)
+
+
+      #6. Storing files
+      #6.A Storing the calculation table
+      #6.A.1 Defining storage settings
+      ffm_result_file_name = f"Results_FF2_ffm_{portfolio_factor}.csv"
+      ffm_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{ffm_result_file_name}'
+
+      #6.A.2 Storing the file as an Excel template
+      merg_ffm_regression.to_csv(ffm_result_file_path, index=False)
+
+      print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables:{ffm_result_file_path}')
+
+
+    #6.B Storing the result table
+    #6.B.1 Defining storage settings
+    statistical_result_ffm_file_name = f"Results_FF2_ffm_{portfolio_factor}.xlsx"
+    statistical_result_ffm_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF2/{statistical_result_ffm_file_name}'
+
+    #6.B.2 Storing the file as an Excel template
+    statistical_result_ffm_table.to_excel(
+        statistical_result_ffm_file_path,
+        sheet_name="stistical_result_FF2_ffm"
+    )
+
+    print(f'Storage of the result tables was successfut\nStorage path statistical results: {statistical_result_ffm_file_path}')
+
+
+
+# c.2 Time series 3-Factor-Fama-and-French-Regression - market regime calculations
+print(f'\n\n')
+
+for market_regime in range(number_market_regimes):
+  print(f'\nProcessing market regime {market_regime} for a FF3 regression')
+
+  #Iteration over all portfolio factors
+  for portfolio_factor in portfolio_factor_list:
+
+    #Iteration over all kinds of portfolios for a specific portfolio factor
+    for portfolio_kind in portfolio_kind_list:
+
+      #Creation of an empty data table for all statistical results of a specific portfolio factor and kind
+      statistical_result_ffm_regime_table = pd.DataFrame()
+
+      #Iteration over all normalising procedures for a specific portfolio factor-kind-combination
+      for nomalising_procedure in nomalising_procedure_list:
+
+        print(f'\nProcessing 3-Factor-Fama-and-French-Regression for {portfolio_factor}-portfolio for normalising procedure {nomalising_procedure}')
+
+        #1. Retrieving the necessary data files
+        #1.A Porfolio riskpremium file
+        factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
+        factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
+        factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+        factor_portfoio_table_return_premium_copy = factor_portfoio_table_return_premium.copy()
+        factor_portfoio_table_return_premium_copy.rename(columns={'Return_Premium_monthly': f'Return_Premium_monthly_{portfolio_factor}'}, inplace=True)
+        factor_portfoio_table_return_premium_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', f'Return_Premium_monthly_{portfolio_factor}']
+        factor_portfoio_ffm_table = factor_portfoio_table_return_premium_copy[factor_portfoio_table_return_premium_necessary_columns].copy()
+
+        #1.B Risk premium data files (MKT, SMB, WML)
+        #1.B.1 Market risk premium file
+        #Note: Necessary column: MKT_Riskpremium
+        mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
+        mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
+        mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+        mkt_portfolio_tabel_copy = mkt_portfolio_tabel.copy()
+        mkt_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'MKT_Riskpremium']
+        mkt_ffm_table = mkt_portfolio_tabel_copy[mkt_portfolio_tabel_necessary_columns].copy()
+
+        #1.B.2 SMB and WML risk premium file
+        #Note: Necessary column SMB: SMB_Riskpremium_monthly
+        #Note: Necessary column WML: WML_Riskpremium_monthly
+        smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
+        smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
+        smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+        smb_wml_portfolio_tabel_copy = smb_wml_portfolio_tabel.copy()
+        smb_wml_portfolio_tabel_copy.rename(columns={'Datum_Monatsende_current_year': 'Datum_Monatsende', 'Year_current_year': 'Year'}, inplace=True)
+        smb_wml_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'SMB_Riskpremium_monthly', 'WML_Riskpremium_monthly']
+        smb_wml_ffm_table = smb_wml_portfolio_tabel_copy[smb_wml_portfolio_tabel_necessary_columns].copy()
+
+        #1.C Market regime table
+        market_regime_table_file_name = f'2_Regime_HMM_Single_Results_{market_regime}.csv'
+        market_regime_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{market_regime_table_file_name}'
+        market_regime_table = pd.read_csv(market_regime_table_file_path)
+        market_regime_table_copy = market_regime_table.copy()
+        market_regime_table_copy.rename(columns={'monthly_portfolio_return': 'monthly_portfolio_regime_return'}, inplace=True)
+        market_regime_table_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'monthly_portfolio_regime_return', 'regime']
+        market_regime_ffm_table = market_regime_table_copy[market_regime_table_necessary_columns].copy()
+
+
+        #2. Creating a dictionary with all statistical results
+        statistical_result_ffm_regime_dic = {}
+
+
+        #3. Creation of a single table with all required columns
+        #3.A First merge between factor portfolio table and mkt table file
+        merg_ffm_1 = pd.merge(
+            factor_portfoio_ffm_table,
+            mkt_ffm_table,
+            on=['Rebalancing_Jahr', 'Year', 'Month'],
+            how='left'
+        )
+
+        #3.B Second merge between merg_ffm_1 table and smb_wml_ffm_table
+        merg_ffm_regression = pd.merge(
+            merg_ffm_1,
+            smb_wml_ffm_table,
+            on=['Rebalancing_Jahr', 'Year', 'Month'],
+            how='left'
+        )
+
+        #3.C Third merge to shrink the table to the length of a specific market regime
+        merg_ffm_regression_regime = pd.merge(
+            market_regime_ffm_table,
+            merg_ffm_regression,
+            on=['Rebalancing_Jahr', 'Year', 'Month'],
+            how='left'
+        )
+
+
+        #4. Calculation of 3-Factor-Fama-and-French-Regression
+        print('Calculation of 3-Factor-Fama-and-French-Regression')
+        ffm_regime_dic = ffm_calc(
+            merg_portfolio_return_premium_file_name=merg_ffm_regression_regime,
+            monthly_portfolio_return_premium_top_flop_column_name=f'Return_Premium_monthly_{portfolio_factor}',
+            monthly_mkt_return_premium_column_name='MKT_Riskpremium',
+            monthly_smb_return_premium_column_name='SMB_Riskpremium_monthly',
+            monthly_wml_return_premium_column_name='WML_Riskpremium_monthly'
+        )
+
+        #4.A.1 Retrieving Alpha metrics of the regression
+        statistical_result_ffm_regime_dic['Alpha'] = ffm_regime_dic['Alpha']
+        statistical_result_ffm_regime_dic['Alpha-t-statistic'] = ffm_regime_dic['Alpha_t_stat']
+        statistical_result_ffm_regime_dic['Alpha-p-value'] = ffm_regime_dic['Alpha_p_value']
+
+        #4.A.2 Retrieving Beta MKT
+        statistical_result_ffm_regime_dic[f'𝛽-MKT'] = ffm_regime_dic[f'MKT_Riskpremium_Beta']
+        statistical_result_ffm_regime_dic[f'𝛽-t-statistic-MKT'] = ffm_regime_dic[f'MKT_Riskpremium_t_stat']
+        statistical_result_ffm_regime_dic[f'𝛽-p-value-MKT'] = ffm_regime_dic[f'MKT_Riskpremium_p_value']
+
+        #4.A.3 Retrieving Beta SMB
+        statistical_result_ffm_regime_dic[f'𝛽-SMB'] = ffm_regime_dic[f'SMB_Riskpremium_monthly_Beta']
+        statistical_result_ffm_regime_dic[f'𝛽-t-statistic-SMB'] = ffm_regime_dic[f'SMB_Riskpremium_monthly_t_stat']
+        statistical_result_ffm_regime_dic[f'𝛽-p-value-SMB'] = ffm_regime_dic[f'SMB_Riskpremium_monthly_p_value']
+
+        #4.A.2 Retrieving Beta WML
+        statistical_result_ffm_regime_dic[f'𝛽-WML'] = ffm_regime_dic[f'WML_Riskpremium_monthly_Beta']
+        statistical_result_ffm_regime_dic[f'𝛽-t-statistic-WML'] = ffm_regime_dic[f'WML_Riskpremium_monthly_t_stat']
+        statistical_result_ffm_regime_dic[f'𝛽-p-value-WML'] = ffm_regime_dic[f'WML_Riskpremium_monthly_p_value']
+
+        #4.A.4 Retrieving regression metrics
+        statistical_result_ffm_regime_dic['R²'] = ffm_regime_dic['R_Square']
+        statistical_result_ffm_regime_dic['t-statistic_lag'] = ffm_regime_dic['t-statistic_lag']
+
+
+        #5. Adding all results in on the result table
+        print(f'\nCalculation of the regression was successful\n\nStart storage of the result tables')
+        statistical_result_ffm_regime_table[f'{nomalising_procedure}'] = pd.Series(statistical_result_ffm_regime_dic)
+
+
+      #6. Storing files
+      #6.A Storing the calculation table
+      #6.A.1 Defining storage settings
+      ffm_regime_result_file_name = f"Results_FF2_ffm_{portfolio_factor}_regime_{market_regime}.csv"
+      ffm_regime_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{ffm_regime_result_file_name}'
+
+      #6.A.2 Storing the file as an Excel template
+      merg_ffm_regression_regime.to_csv(ffm_regime_result_file_path, index=False)
+
+      print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables:{ffm_regime_result_file_path}')
+
+
+    #6.B Storing the result table
+    #6.B.1 Defining storage settings
+    statistical_result_ffm_regime_file_name = f"Results_FF2_ffm_{portfolio_factor}_regime_{market_regime}.xlsx"
+    statistical_result_ffm_regime_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF2/{statistical_result_ffm_regime_file_name}'
+
+    #6.B.2 Storing the file as an Excel template
+    statistical_result_ffm_regime_table.to_excel(
+        statistical_result_ffm_regime_file_path,
+        sheet_name="stistical_result_FF2_ffm_regime"
+    )
+
+    print(f'Storage of the result tables was successfut\nStorage path statistical results: {statistical_result_ffm_regime_file_path}')
+
+print(f'\n\n\nEnd of Code')
