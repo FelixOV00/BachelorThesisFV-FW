@@ -14,7 +14,7 @@ The code should save a table containing the usable companies for each year and g
 The stored tables serve as the data source for the subsequent code.
 '''
 
-#Code 2: Cleanup algorithm to exclude specific sectors and companies without all data required
+#Code 1.2: Cleanup algorithm to exclude specific sectors and companies without all data required
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -59,7 +59,7 @@ file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Ber
 
 
 #List of basic columns (columns that are necessary for the identification of a company)
-basic_columns = ['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Periodenende', 'Veroeffentlichungsdatum', 'Periodenende_VJ', 'Veroeffentlichungsdatum_VJ']
+basic_columns = ['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Kurs_30_06', 'Aktien_ausstehend', 'Periodenende', 'Veroeffentlichungsdatum', 'Periodenende_VJ', 'Veroeffentlichungsdatum_VJ']
 
 
 #List of excluded sectors
@@ -90,7 +90,7 @@ result_list_each_sector_included_companies = []                                 
 #    2.  Logic:    This key represents the economic interpretation of the metric and can be assigned two values: 'positive' or 'negative'. The former
 #                  means that a higher metric indicates better performance compared to comparable companies, while the latter means the opposite.
 #    3.  Raw_data: The data required to calculate the metric.
-#
+
 #This dictionary is used in this code to create a list of all necessary data, but will be used in the following code section to calculate the metrics in a loop.
 
 
@@ -98,22 +98,22 @@ metric_dictionary = {
     'Earnings_Yield': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Jahresueberschuss', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Jahresueberschuss', 'Marktkapitalisierung']
     },
     'Book_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Marktkapitalisierung']
     },
     'Cashflow_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Free_Cash_Flow', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Free_Cash_Flow', 'Marktkapitalisierung']
     },
     'EBITDA_to_Enterprisevalue': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Aktien_ausstehend', 'Kurs_30_06', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
+        'raw_data': ['Marktkapitalisierung', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
     },
     'Accurals': {
         'factor': 'quality',
@@ -123,7 +123,7 @@ metric_dictionary = {
     'Leverage': {
         'factor': 'quality',
         'logic': 'negativ',
-        'raw_data': ['Gesamtverschuldung', 'Eigenkapital']
+        'raw_data': ['Gesamtverschuldung', 'Gesamtvermoegen']
     },
     'Return_on_Assets': {
         'factor': 'quality',
@@ -184,19 +184,38 @@ while year_of_data <= end_year:                                                 
   data_file_excluded_sectors = data_file_necessary_columns[data_file_necessary_columns['GICS_Sektor'].isin(excluded_sectors)].copy()          #Creating a new table of all sectors that are excluded from the portfolio model
   gross_number_excluded_companies_sector = len(data_file_excluded_sectors)                                                                    #Number of companies after exclusion of unobserved sectors
 
-  #3. Exclusion of incomplete datasets
-  complete_datasets_companies = data_file_included_sectors.dropna(subset=all_necessary_columns).copy()                                        #Creates a new table on the base on the included sector table and deletes all unnecessary data columns
+  #4. Exclusion of company data that is published behind the cutoff date 31.05 of each year
+  data_file_included_sectors['Veroeffentlichungsdatum_dt'] = pd.to_datetime(data_file_included_sectors['Veroeffentlichungsdatum'], format='%d.%m.%Y', errors='coerce')        #Creates a new column with a real time stamp of the column 'Veroeffentlichungsdatum' so the data is recognised as a date.
+  data_file_included_sectors['Veroeffentlichungsdatum_VJ_dt'] = pd.to_datetime(data_file_included_sectors['Veroeffentlichungsdatum_VJ'], format='%d.%m.%Y', errors='coerce')  #Creates a new column with a real time stamp of the column 'Veroeffentlichungsdatum_VJ' so the data is recognised as a date.
+
+  cutoff_date = pd.to_datetime(f'{year_of_data}-05-31')                                                                                                                       #Definition of the cut off date of published company data to avoide look ahead bias. The cut off date is always the 31.05. of each year
+
+  date_valid_mask = (                                                                                                                                                         #Creates a boolean filter that tests if the publish date of the company data exists and if the publish date is before the cut off date 31.05
+      data_file_included_sectors['Veroeffentlichungsdatum_dt'].notna() &
+      data_file_included_sectors['Veroeffentlichungsdatum_VJ_dt'].notna() &
+      (data_file_included_sectors['Veroeffentlichungsdatum_dt'] <= cutoff_date) &
+      (data_file_included_sectors['Veroeffentlichungsdatum_VJ_dt'] <= cutoff_date)
+  )
+
+  data_file_date_before_cutoff = data_file_included_sectors[date_valid_mask].copy()                                                                                            #Creates a new table on the base on the included sector table and deletes all data columns with company data that is published behind the cut off date.
+  gross_number_excluded_companies_date = gross_number_included_companies - len(data_file_date_before_cutoff)                                                                   #Number of companies after exclusion of cut off date
+
+
+
+  #5. Exclusion of incomplete datasets
+  complete_datasets_companies = data_file_date_before_cutoff.dropna(subset=all_necessary_columns).copy()                                      #Creates a new table on the base on the date before cut off table and deletes all unnecessary data columns
   net_number_companies = len(complete_datasets_companies)                                                                                     #Number of companies after exclusion of incomplete datasets
 
-  deleted_datasets = gross_number_included_companies - net_number_companies                                                                   #Calculates the number of excluded companies due to incompleted datasets
+  deleted_datasets = len(data_file_date_before_cutoff) - net_number_companies                                                                 #Calculates the number of excluded companies due to incompleted datasets
 
-  #4. Data collection for each year
+  #6. Data collection for each year
   #Collection of overall data for each year
   result_list_overall_included_sectors.append({
       'year': year_of_data,
       'gross_number_companies': gross_number_companies,
       'gross_number_included_companies': gross_number_included_companies,
       'gross_number_excluded_companies_sector': gross_number_excluded_companies_sector,
+      'gross_number_excluded_companies_date': gross_number_excluded_companies_date,
       'net_number_companies': net_number_companies,
       'deleted_datasets': deleted_datasets
   })
@@ -240,8 +259,8 @@ print(f"-------------------- Creating barchart --------------------\n\n")
 
 mpl.figure(figsize=(12, 6))                                                     #Opening a new figure for the chart
 
-#Reorganising of the structure (this code converts the position of the columns 'gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'deleted_datasets' to rows and gives them all the column name 'category')
-organising_data_stucture = overall_statistik.melt(id_vars=['year'], value_vars=['gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'deleted_datasets'],var_name = 'category', value_name='numbers of companies')
+#Reorganising of the structure (this code converts the position of the columns 'gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'gross_number_excluded_companies_date', 'deleted_datasets' to rows and gives them all the column name 'category')
+organising_data_stucture = overall_statistik.melt(id_vars=['year'], value_vars=['gross_number_companies', 'gross_number_included_companies', 'net_number_companies', 'gross_number_excluded_companies_sector', 'gross_number_excluded_companies_date', 'deleted_datasets'],var_name = 'category', value_name='numbers of companies')
 
 #Creating the bar chart
 sbn.barplot(data=organising_data_stucture, x='year', y='numbers of companies', hue='category', palette='viridis')
@@ -293,5 +312,6 @@ mpl.savefig(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigun
 mpl.show()
 
 mpl.close()                                                                     #Closing of the chart figure
+
 
 print(f"\n\n-------------------- End of Code --------------------")
