@@ -6,7 +6,7 @@ Calculation of the weight of each stock for every time during a rebalancing freq
 The code calculates the data for each portfolio constuction type and stored them seperately.
 '''
 
-#Code 6: Calculation of the monthly portfolio return and time series return of a single rebalancing frequency
+#Code 2.4: Calculation of the monthly portfolio return and time series return of a single rebalancing frequency
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -146,7 +146,7 @@ def sector_weighting(portfolio_file_name, sector_column):
 # b. Stock weighting function (start weight)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function calculates the start weight of a stock. The start weight is calculated as the equal weight of each stock within 
+#Description: This function calculates the start weight of a stock. The start weight is calculated as the equal weight of each stock within
 #a single sector. Because all sectors contain three stocks the start weight of all stocks is one third.
 
 #Input:
@@ -166,8 +166,8 @@ def stock_weighting_start(portfolio_file_name, sector_column):
 # c. Start weighting function (start weight of a single stock)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function calculates the start weight of a stock as the product of the sector weight and start weight of a company in its 
-#sector. 
+#Description: This function calculates the start weight of a stock as the product of the sector weight and start weight of a company in its
+#sector.
 
 #Input:
 #Two arguments are necessary:
@@ -187,7 +187,7 @@ def start_weighting(portfolio_file_name, sector_weight_column, stock_weight_colu
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
 #Description: This function calculates the number of shares of a stock which are necessary to capture the defined stock weight in the portfolio.
-#For this purpose this function first calculates the monetary proportion of a stock in a portfolio assuming a monetary value of 100 of the 
+#For this purpose this function first calculates the monetary proportion of a stock in a portfolio assuming a monetary value of 100 of the
 #portfolio (i. e. if a stock has a weight of 5% its proportion to the portfolio is 5 monetary units). In the calculation of the portfolio return
 #it is assumed that the calculated number of shares is bought at the beginning of each rebalancing frequency and is held for the whole period.
 
@@ -195,7 +195,7 @@ def start_weighting(portfolio_file_name, sector_weight_column, stock_weight_colu
 #Four arguments are necessary:
 # file_name_after_merge = name of the variable that contains the portfolio and monthly return data
 # start_weight_column = name of the column of the data table that contains the result of the start weight function
-# start_stock_price_column = name of the column of the data table that contains the start price of each stock at the beginning of a 
+# start_stock_price_column = name of the column of the data table that contains the start price of each stock at the beginning of a
 #                            rebalancing frequence (last price of June of year t)
 # start_value_portfolio = the assumed start value of a portfolio with 100 monetary units
 
@@ -211,7 +211,7 @@ def numbers_of_shares(file_name_after_merge, start_weight_column, start_stock_pr
 # e. Portioion of a stock (this function depends on the month: if it's the first month of a rebalancing frequence)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function calculates the monetary portion of a company based on the bought number of shares at the beginning of a 
+#Description: This function calculates the monetary portion of a company based on the bought number of shares at the beginning of a
 #rebalancing frequency and its current stock price.
 
 #Input:
@@ -275,7 +275,7 @@ def current_portfolio_weight(file_name_after_merge, instrument_column, dynamic_w
 # h. Monthly portfolio return
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function calculates the monthly portfolio returns as the sum of the weighted monthly portfolio retuns of all inculded 
+#Description: This function calculates the monthly portfolio returns as the sum of the weighted monthly portfolio retuns of all inculded
 #stocks in the specific portfolio.
 
 #Input:
@@ -406,7 +406,7 @@ for portfolio_factor in portfolio_factor_list:
 
 
         #4. Reorganising the order of the columns
-        columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{portfolio_factor}_factor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+        columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{portfolio_factor}_factor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_bereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
         portfolio_table = portfolio_table[columns_order_result_table]
 
 
@@ -545,6 +545,7 @@ for single_metric in portfolio_metric_list:
           #3.J Setting the current stock weight
           #Note: the current stock weight is the weight of the stock at the end of the previous month
           #3.J.1 Calculation of the current stock weight
+          portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year', 'Month'])
           portfolio_table['current_weight'] = current_portfolio_weight(file_name_after_merge=portfolio_table, instrument_column='Instrument', dynamic_weight_column='dynamic_weight', start_weight_column='start_weight')
 
           #3.J.2 Correction of the current stock weight
@@ -573,7 +574,7 @@ for single_metric in portfolio_metric_list:
 
 
           #4. Reorganising the order of the columns
-          columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{metric_name}', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+          columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', f'{metric_name}', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_bereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
           portfolio_table = portfolio_table[columns_order_result_table]
 
 
