@@ -4,6 +4,8 @@ The subcode section has following purpose:
 Retreiving the raw stockprice and dividend data and merging both tables to one table which shows the stockprices at the end of each month in the observation periode and the paid dicidends in the corresponding month.
 
 Based on this data the code calculates the monthly return of a stock based on the difference between the stock prices of the current and previous month and dividends (if paid in the current month).
+
+The code calculates the monthly return for the current year of a rebalancing frequency (30.06.t - 30.06.t+1).
 '''
 
 #Code 2.3: Merges the raw data of stock price data, dividends data, and company data to one table (for each year and one table of all years)
