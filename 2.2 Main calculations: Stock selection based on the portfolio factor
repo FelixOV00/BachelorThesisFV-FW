@@ -9,8 +9,7 @@ Based on the processing tables from the first algorithm, this code is intended t
 Beside these constructions the code performes the same tasks for each metric of the portfolio modell so it can be possible to calculate the explaniation of each metric on the return for a certain factor.
 '''
 
-#Code 4: Creates the portfolios based on the three best (worst) companies of each included sector on the basis of their value- and quality-factor
-
+#Code 2.2: Creates the portfolios based on the three best (worst) companies of each included sector on the basis of their value- and quality-factor
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -102,8 +101,8 @@ result_list_flop_portfolios = []                                                
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
 #Value factor
-#Description: Calculation of the value factor. The value factor is defined as the sum of the z-values of the four value metrics (calculated)
-#in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+#Description: Calculation of the value factor. The value factor is defined as the sum of the z-values of the four value metrics (calculated
+#in the prior code section (2.1 Main calculations: Creation of tables for Portfolio Selection)).
 
 #Input:
 #Four arguments are necessary:
@@ -122,7 +121,7 @@ def value(z_value_earningsyield, z_value_booktoprice, z_value_cashflowtoprice, z
 
 #Quality factor
 #Description: Calculation of the quality factor. The quality factor is defined as the sum of the z-values of the four quality metrics (calculated)
-#in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+#in the prior code section (2.1 Main calculations: Creation of tables for Portfolio Selection)).
 
 #Input:
 #Four arguments are necessary:
@@ -141,7 +140,7 @@ def quality(z_value_accurals, z_value_leverage, z_value_return_on_assets, z_valu
 
 #Combination factor
 #Description: Calculation of the combination factor. The combination factor is defined as the sum of the z-values of the four quality and value
-#metrics (calculated) in the prior code section (3. Algorithm (1): Creation of tables for Portfolio Selection).
+#metrics (calculated) in the prior code section (2.1 Main calculations: Creation of tables for Portfolio Selection)).
 
 #Input:
 #Eight arguments are necessary:
