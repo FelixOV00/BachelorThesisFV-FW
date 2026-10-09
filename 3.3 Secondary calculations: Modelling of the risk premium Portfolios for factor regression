@@ -6,7 +6,7 @@ But the portfolio logic follows the same logic as the created value, quality, an
 This code also calculates the risk premium between the top portfolio and its corresponding flop portfolio of this empirical study. The spread between a top and its corresponding flop portfolio is defined as the risk premium of the underlying factor.
 '''
 
-#Subcode 5.2: This code section calculates risk premium rates on a monthly basis
+#Code 3.3: This code section calculates risk premium rates on a monthly basis
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -353,8 +353,8 @@ def portfolio_return_monthly(file_name_after_merge, return_column, current_weigh
 #Output:
 # market_cap = market capitalisation of the stock
 
-def market_capitalisation(portfolio_file_name, stock_price_column, number_of_shares_column):
-  market_cap = portfolio_file_name[stock_price_column] * portfolio_file_name[number_of_shares_column]
+def market_capitalisation(portfolio_file_name, market_cap_column):
+  market_cap = portfolio_file_name[market_cap_column]
   return market_cap
 
 
@@ -409,7 +409,7 @@ def smb_riskpremium(regression_table, monthly_sl_portfolio_return_column, monthl
 # l. WML risk premium
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function calculates the WML premium as the average difference between the winner stock portfolios (upper momentum deciles) and 
+#Description: This function calculates the WML premium as the average difference between the winner stock portfolios (upper momentum deciles) and
 #the loser stock portfolios (lower momentum deciles) based on a big and a small stock portfolio (Carhart, 1997, p. 61 f.; Fama & French, 1993, p. 7 f.).
 #The WML portfolio is a substitute for the HML premium due to the reason that in this empirical study a value factor is tested.
 
@@ -540,7 +540,7 @@ while year_of_data <= end_year:
   portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_1, stock_price_data_file_previous_year_copy, how='left', on=['Instrument', 'Year_current_year', 'Month', 'Unternehmensname', 'GICS_Sektor'])
 
   #3.D Renaming column names
-  portfolio_riskpremium_table_2.rename(columns={'Kurs_x': 'Kurs_current_year', 'Kurs_y': 'Kurs_previous_year', 'Rebalancing_Jahr_x': 'Rebalancing_Jahr', 'Datum_Monatsende_x': 'Datum_Monatsende_current_year', 'Kurs_Datum_x': 'Kurs_Datum_current_year', 'Stock_price_2_x': 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_x': 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_x': 'Return_monthly_current_year', 'Rebalancing_Jahr_y': 'Rebalancing_Jahr_previous_year'}, inplace=True)
+  portfolio_riskpremium_table_2.rename(columns={'Kurs_x': 'Kurs_current_year', 'Kurs_y': 'Kurs_previous_year', 'Rebalancing_Jahr_x': 'Rebalancing_Jahr', 'Datum_Monatsende_x': 'Datum_Monatsende_current_year', 'Kurs_Datum_x': 'Kurs_Datum_current_year', 'Stock_price_2_x': 'Stock_price_2_current_year', 'Dividende_brutto_bereinigt_x': 'Dividende_brutto_bereinigt_current_year', 'Return_monthly_x': 'Return_monthly_current_year', 'Rebalancing_Jahr_y': 'Rebalancing_Jahr_previous_year'}, inplace=True)
 
 
   #4. Calculation of Size and WML metric
@@ -554,7 +554,7 @@ while year_of_data <= end_year:
   portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_2, start_price_table_marketcap, on='Instrument', how='left')
 
   #4.A.3 Calculation of market capitalisation
-  portfolio_riskpremium_table_2['marketcapitalisation'] = market_capitalisation(portfolio_file_name=portfolio_riskpremium_table_2, stock_price_column='start_price', number_of_shares_column='Aktien_ausstehend')
+  portfolio_riskpremium_table_2['marketcapitalisation'] = market_capitalisation(portfolio_file_name=portfolio_riskpremium_table_2, market_cap_column='Marktkapitalisierung')
 
   #4.B WML metric (momentum)
   #4.B.1 Extracting the eleven-month return time periode (july prior year to may current year)
@@ -571,8 +571,8 @@ while year_of_data <= end_year:
   portfolio_riskpremium_table_2 = pd.merge(portfolio_riskpremium_table_2, momentum_table, on='Instrument', how='left')
 
 
-  #5. Exclusion of unnecessary columns and reorganising of all columns (old columns: 'price_t-12', 'price_t-1', )
-  necessary_columns = ['Rebalancing_Jahr', 'Rebalancing_Jahr_previous_year', 'Datum_Monatsende_current_year', 'Year_current_year', 'Year_previous_year', 'Month', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Kurs_30_06', 'Aktien_ausstehend', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_current_year', 'Kurs_previous_year', 'start_price', 'marketcapitalisation', 'momentum']
+  #5. Exclusion of unnecessary columns and reorganising of all columns
+  necessary_columns = ['Rebalancing_Jahr', 'Rebalancing_Jahr_previous_year', 'Datum_Monatsende_current_year', 'Year_current_year', 'Year_previous_year', 'Month', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Kurs_30_06', 'Aktien_ausstehend', 'Marktkapitalisierung', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_bereinigt_current_year', 'Return_monthly_current_year', 'Kurs_previous_year', 'start_price', 'marketcapitalisation', 'momentum']
   portfolio_riskpremium_table_2 = portfolio_riskpremium_table_2[necessary_columns]
 
 
@@ -639,8 +639,8 @@ while year_of_data <= end_year:
 
     #9.B.3 Portfolio calculation
     #9.B.3.1 Calculation of the sector weight
-    #Note: due to the reason that we only use nine of the eleven GICS sectors, the smallest result should be in all cells: 1/9; but note that it is indeed possible in these regression portfolios that a single portfolio can always contain 
-    #fewer than this amount of sectors. This is due to the reason that a single regression portfolio does not necessarily contain all 9 remaining sectors in case that a sector does not have any stocks that are contained in this specific 
+    #Note: due to the reason that we only use nine of the eleven GICS sectors, the smallest result should be in all cells: 1/9; but note that it is indeed possible in these regression portfolios that a single portfolio can always contain
+    #fewer than this amount of sectors. This is due to the reason that a single regression portfolio does not necessarily contain all 9 remaining sectors in case that a sector does not have any stocks that are contained in this specific
     #regression portfolio (for instance a sector that only contains stocks that are bigger than the median market capitalisation).
     start_regression_portfolio['sector_weight'] = sector_weighting(portfolio_file_name=start_regression_portfolio, sector_column='GICS_Sektor')
 
@@ -649,7 +649,7 @@ while year_of_data <= end_year:
     start_regression_portfolio['stock_weight'] = stock_weighting_start(portfolio_file_name=start_regression_portfolio, sector_column='GICS_Sektor')
 
     #9.B.3.3 Calculation of the start weight (the start weight is the weight of a single stock in comparison to the whole portfolio)
-    #Note: All stocks in a sector should have the same start weight
+    #Note: all stocks in a sector should have the same start weight
     start_regression_portfolio['start_weight'] = start_weighting(portfolio_file_name=start_regression_portfolio, sector_weight_column='sector_weight', stock_weight_column='stock_weight')
 
 
@@ -709,10 +709,10 @@ while year_of_data <= end_year:
         on=['Year_current_year', 'Month'],
         how='left'
     )
-   
 
-    #10. Reorganising the order of the columns (old columns: 'price_t-12', 'price_t-1', )
-    columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Instrument', 'Unternehmensname', 'Aktien_ausstehend', 'GICS_Sektor', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_unbereinigt_current_year', 'Return_monthly_current_year', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return', 'start_price', 'marketcapitalisation', 'momentum', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio']
+
+    #10. Reorganising the order of the columns
+    columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende_current_year', 'Year_current_year', 'Month', 'Instrument', 'Unternehmensname', 'Marktkapitalisierung', 'Aktien_ausstehend', 'GICS_Sektor', 'Kurs_current_year', 'Stock_price_2_current_year', 'Dividende_brutto_bereinigt_current_year', 'Return_monthly_current_year', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return', 'start_price', 'marketcapitalisation', 'momentum', 'Size_Group', 'Momentum_Group', 'Factor_regression_portfolio']
     portfolio_table = portfolio_table[columns_order_result_table]
 
 
@@ -748,7 +748,7 @@ while year_of_data <= end_year:
     print(f'Processing regression portfolio: {regression_portfolio} successful')
 
   print(f'Processing year: {year_of_data} successful\n')
-  
+
   #Update year
   year_of_data += 1
 
