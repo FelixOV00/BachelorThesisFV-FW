@@ -4,7 +4,7 @@ This code prepares the annual 'Market Yield on U.S. Treasury Securities at 1-Mon
 This function converts the annual yields into monthly returns on a geometric basis. 
 '''
 
-#Subcode 5.1: This code section prepares the risk-free rate of return retrieved from the FRED for further calculations
+#Subcode 3.1: This code section prepares the risk-free rate of return retrieved from the FRED for further calculations
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -40,10 +40,10 @@ file_path_result = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfs
 # 3. Definition of preparation function
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-#Description: This function prepares the annual 'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment 
-#Basis [DGS1MO]' from the Board of Governors of the (Federal Reserve System (US)) Federal Reserve Bank of St. Louis (FRED) for further calculations. 
-#This function converts the annual yields into monthly returns on a geometric basis and creates a year and month column for further 
-#calculations. 
+#Description: This function prepares the annual 'Market Yield on U.S. Treasury Securities at 1-Month Constant Maturity, Quoted on an Investment
+#Basis [DGS1MO]' from the Board of Governors of the (Federal Reserve System (US)) Federal Reserve Bank of St. Louis (FRED) for further calculations.
+#This function converts the annual yields into monthly returns on a geometric basis and creates a year and month column for further
+#calculations.
 
 #Input:
 #Three arguments are necessary:
