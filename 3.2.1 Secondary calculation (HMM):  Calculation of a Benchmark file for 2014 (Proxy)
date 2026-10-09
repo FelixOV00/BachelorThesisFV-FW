@@ -3,7 +3,7 @@ The first code is a copy of the Code 3.C that calculates the yearly benchmark ta
 
 Due to the reason that it is not possible to retrieve the constitutes of the S&P500 for 2014 this table are the constitutes from 30.06.2015 with the stock price and dividend data for the time periode 30.06.2014 to 30.06.2015 (this data can be successfully retrieved from LSEG).
 
-All other yearly tables (2015 to 2025) for the calculation of the 11 year output table are the same as in the Calculation of 3.C and unsed in Code 4.
+All other yearly tables (2015 to 2025) for the calculation of the 11 year output table are the same as in the Calculation of 3.C and used in Code 4.
 
 The 11 years are necessary because of one reason. The HHM is modelled with two parameters:
 
@@ -13,7 +13,7 @@ The 11 years are necessary because of one reason. The HHM is modelled with two p
 If there would be no proxy for 2014 the HMM woud have 12 months less than the overall portfolio modell. To avoid that gap this proxy is used, even it is not fully in line with the logic of this modell.
 '''
 
-#Code 9.2.1 Calculation of the proxy benchmark return on a monthly and yearly basis for 2014
+#Code 3.2.1 Calculation of the proxy benchmark return on a monthly and yearly basis for 2014
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -335,7 +335,7 @@ while year_of_data <= end_year:
 
 
   #4. Reorganising the order of the columns
-  columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'Aktien_ausstehend', 'GICS_Sektor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+  columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_bereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
   portfolio_table = portfolio_table[columns_order_result_table]
 
 
@@ -356,7 +356,7 @@ while year_of_data <= end_year:
   portfolio_table_copy = portfolio_table.copy()
 
   #6.B.2 Reorganising the columns
-  columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Aktien_ausstehend', 'Handelsende_Grund', 'monthly_portfolio_return', 'time_series_portfolio_return']
+  columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Handelsende_Grund', 'monthly_portfolio_return', 'time_series_portfolio_return']
   portfolio_table_copy = portfolio_table[columns_further_calculation]
 
   #6.B.3 Shortening of the table so every month is a single row
