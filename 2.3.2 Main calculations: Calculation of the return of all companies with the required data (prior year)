@@ -1,0 +1,225 @@
+'''
+The subcode section has following purpose:
+
+Retreiving the raw stockprice and dividend data and merging both tables to one table which shows the stockprices at the end of each month in the observation periode and the paid dicidends in the corresponding month.
+
+Based on this data the code calculates the monthly return of a stock based on the difference between the stock prices of the current and previous month and dividends (if paid in the current month).
+
+The code calculates the monthly return for the prior year of a rebalancing frequency (30.06.t-1 - 30.06.t) based on the constituents at the time of 30.06. of year t.
+'''
+
+#Code 2.3.2: Merges the raw data of stock price data, dividends data, and company data to one table (for each year and one table of all years)
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# List of sections
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+# 2. Parameter settings
+# 3. Definition of eturn calculation
+# 4. Data table creation for each year
+# 5. Data table creation all years
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 1. Library import
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+import pandas as pd                                                             #Pandas (library for table creation and calculation)
+import numpy as np                                                              #Numpy (library for calculation of multidimensional statistics, arrays and data science)
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 2. Parameter settings
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Setting observation period
+start_year = 2015                                                               #start year
+end_year = 2025                                                                 #end year
+
+
+#1. File names and paths for retrieving the necessary files
+year_of_data = start_year                                                       #counting variable
+
+#1.A Company data (cleaned table (result tables of cleaning algorithm): only the companies with all necessary data will be included in this tables (and also in the benchmark))
+file_name_company_data = f'clean_data_table_{year_of_data}.csv'
+file_path_company_data = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_company_data}"
+
+company_data_file = pd.read_csv(file_path_company_data, sep=',')
+
+#1.B Dividend data
+file_name_dividend_data = f'PM_{year_of_data}_DIVIDENDEN_VORJAHR_ROH.csv'
+file_path_dividend_data = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Dividendendaten/{file_name_dividend_data}"
+
+dividend_data_file = pd.read_csv(file_path_dividend_data, sep=',')
+
+#1.C Stock price data
+file_name_stock_price_data = f'PM_{year_of_data}_KURSDATEN_VORJAHR_ROH.csv'
+file_path_stock_price_data = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Kursdaten/{file_name_stock_price_data}"
+
+stock_price_data_file = pd.read_csv(file_path_stock_price_data, sep=',')
+stock_price_data_file.rename(columns={'Datum_Monatsende': 'Datum_Monatsende'}, inplace=True)
+stock_price_data_file.rename(columns={'Kurs_Monatsende': 'Kurs'}, inplace=True)
+
+
+#2. File name of results an storage location
+#2.A Results of all years
+file_name_result_all_years = f'A_return_data_{start_year}_{end_year}_VORJAHR.csv'
+file_path_result_all_years = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_result_all_years}'
+
+#2.B Results for every single year
+file_name_result_single_year = f'B_return_data_{year_of_data}_VORJAHR.csv'
+file_path_result_single_year = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_result_single_year}'
+
+
+#3. Placement of result lists
+result_list_all_years = []                                                      #list of the tables of each year to merge them at the end to one table
+
+
+#4. Terminal view of the column names of data tables
+print(f'\n\nCompany data:')
+print(list(company_data_file.columns))
+print(f'\n\nDividend data:')
+print(list(dividend_data_file.columns))
+print(f'\n\nStocck price data:')
+print(list(stock_price_data_file.columns))
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 3. Definition of return calculation
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+#Note: stockprice1 is the stockprice of the current month, stockprice2 is the stockprice of the previous month and dividend is the amount of received dividends in the current month
+def return_calculation(stockprice1, stockprice2, dividend):
+  stock_return = ((stockprice1 - stockprice2) + dividend) / stockprice2
+  return stock_return
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 4. Data table creation for each year
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+while year_of_data <= end_year:
+  print(f'\n\n-------------------- Processing year: {year_of_data} --------------------\n')
+
+  #1. Reteiving of the data tables
+  #1.A Company data
+  file_name_company_data = f'clean_data_table_{year_of_data}.csv'
+  file_path_company_data = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/{file_name_company_data}"
+
+  company_data_file = pd.read_csv(file_path_company_data, sep=',')
+  company_data_file_copy = company_data_file.copy()
+
+  #1.B Dividend data
+  file_name_dividend_data = f'PM_{year_of_data}_DIVIDENDEN_VORJAHR_ROH.csv'
+  file_path_dividend_data = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Dividendendaten/{file_name_dividend_data}"
+
+  dividend_data_file = pd.read_csv(file_path_dividend_data, sep=',')
+  dividend_data_file_copy = dividend_data_file.copy()
+
+  #1.C Stock price data
+  file_name_stock_price_data = f'PM_{year_of_data}_KURSDATEN_VORJAHR_ROH.csv'
+  file_path_stock_price_data = f"/content/drive/MyDrive/Bachelorthesis/Rohdaten/Kursdaten/{file_name_stock_price_data}"
+
+  stock_price_data_file = pd.read_csv(file_path_stock_price_data, sep=',')
+  stock_price_data_file_copy = stock_price_data_file.copy()
+  stock_price_data_file_copy.rename(columns={'Datum_Monatsende': 'Datum_Monatsende'}, inplace=True)
+  stock_price_data_file_copy.rename(columns={'Kurs_Monatsende': 'Kurs'}, inplace=True)
+
+
+  #2. Defining new date columns to real date columns for calculations
+  #Note: in terms of dividend data the column, which is used for the new date column, is the ex dividend day.
+  dividend_data_file_copy['Date1'] = pd.to_datetime(dividend_data_file_copy['Dividende_Ex_Datum'], dayfirst=True)
+  stock_price_data_file_copy['Date1'] = pd.to_datetime(stock_price_data_file_copy['Datum_Monatsende'], dayfirst=True)
+
+
+  #3. Extracting the data out of the raw data and preparation for merger of all necessary columns in the table
+  #3.A Company data columns
+  necessary_company_data_columns = ['Rebalancing_Jahr', 'Instrument', 'Unternehmensname', 'GICS_Sektor']                                                                                                                              #List of the necessary company data columns
+  company_data_file_copy = company_data_file_copy[necessary_company_data_columns]                                                                                                                                                     #Deleting all unnecessary columns in the company data table
+
+  #3.B Dividen data columns
+  dividend_data_file_copy['Year'] = dividend_data_file_copy['Date1'].dt.year                                                                                                                                                          #Creating a column of the year of the stock price date
+  dividend_data_file_copy['Month'] = dividend_data_file_copy['Date1'].dt.month                                                                                                                                                        #Creating a column of the month of the stock price date
+  dividend_data_file_copy['Day'] = dividend_data_file_copy['Date1'].dt.day                                                                                                                                                            #Creating a column of the day of the stock price date
+  dividend_data_file_copy['Dividende_brutto_bereinigt'] = dividend_data_file_copy['Dividende_brutto_bereinigt'].fillna(0)                                                                                                             #All cells without any dividend data is filled with zero
+  necessary_dividend_data_columns = ['Rebalancing_Jahr', 'Date1', 'Year', 'Month', 'Day', 'Instrument', 'Dividende_Ex_Datum', 'Dividende_brutto_bereinigt']                                                                           #List of the necessary dividend data columns
+  dividend_data_file_copy = dividend_data_file_copy[necessary_dividend_data_columns]                                                                                                                                                  #Deleting all unnecessary columns in the dividend data table
+  dividend_data_file_copy = dividend_data_file_copy.groupby(['Rebalancing_Jahr', 'Instrument', 'Year', 'Month'], as_index=False).agg({'Dividende_brutto_bereinigt': 'sum', 'Dividende_Ex_Datum': 'first', 'Date1': 'first', 'Day': 'first'})   #In some cases, a certain stock can have more than one dividend in a month. Due to that, it is necessary to aggregate dividends on a monthly basis to avoid false calculations. This line groups the data table by rebalancing year, year, and month. After that, the line sums up the column 'Dividende_brutto_bereinigt' and retrieves the first data of the columns 'Dividende_Ex_Datum', 'Date1', and 'Day', so it is indeed necessary to note that in the cleaned-up dividend tables it is not possible to extract the exact Ex-day of all dividend payments (this can only be extracted from the raw data). The aggregation will have no effect on Instruments that only have one payment in each month. All stocks without any dividen payments will be excluded in this line from the data table and will get a 0 (zero) in its columns of dividends after the merge with the stock price data. The cleaned-up dividend data will be saved in the next line with the name 'clean_dividends_{year_of_data}.csv'
+  dividend_data_file_copy.to_csv(f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/B_Bereinigungsalgorithmus/clean_dividends_{year_of_data}_VORJAHR.csv", index=False)                                                                           #Storing of the cleaned up dividend data file for documentation
+
+
+  #3.C Stock price data columns
+  stock_price_data_file_copy['Year'] = stock_price_data_file_copy['Date1'].dt.year                                                                                                                                                    #Creating a column of the year of the stock price date
+  stock_price_data_file_copy['Month'] = stock_price_data_file_copy['Date1'].dt.month                                                                                                                                                  #Creating a column of the month of the stock price date
+  stock_price_data_file_copy['Day'] = stock_price_data_file_copy['Date1'].dt.day                                                                                                                                                      #Creating a column of the day of the stock price date
+  necessary_stock_price_data_columns = ['Datum_Monatsende', 'Kurs', 'Instrument', 'Date1', 'Year', 'Month', 'Day', 'Handelsende_Grund']                                                                                               #List of the necessary stock price data columns
+  stock_price_data_file_copy = stock_price_data_file_copy[necessary_stock_price_data_columns]                                                                                                                                         #Deleting all unnecessary columns in the stock price data table
+  stock_price_data_file_copy = stock_price_data_file_copy.rename(columns={'Instrument': 'Instrument'})                                                                                                                                #Renaming the column 'Original_RIC' to 'Instrument'
+  stock_price_data_file_copy['Rebalancing_Jahr'] = year_of_data                                                                                                                                                                       #Creating a new column 'Rebalancing_Jahr' and gives the input of the current year (the coumn is missing in the stock price data)
+
+
+  #4. Merging of the necessary columns of the three data tables
+  result_return_data_file = company_data_file_copy                                                                                                                                                                                    #Creating a result table 'result_return_data_file' and call the necessary companydata on the table
+  matching_table_stockprices_dividends = pd.merge(stock_price_data_file_copy, dividend_data_file_copy, how='left', on=['Rebalancing_Jahr', 'Instrument', 'Year', 'Month'])                                                            #merg of the stock price and dividend tables on each other based on the year and month of every row
+  result_return_data_file = pd.merge(result_return_data_file, matching_table_stockprices_dividends, how='left', on=['Rebalancing_Jahr', 'Instrument'])                                                                                #merg of 'result_return_data_file' and the new table of stock prices and dividends
+
+
+  #5. Enter in all empty cells of the dividend payments a zero
+  result_return_data_file['Dividende_brutto_bereinigt'] = result_return_data_file['Dividende_brutto_bereinigt'].fillna(0)                                                                                                             #All cells without any dividend data is filled with zero (Double check)
+
+
+  #6. Sorting the table in a new order (fpr instruments, year, and month)
+  result_return_data_file = result_return_data_file.sort_values(by=['Instrument', 'Year', 'Month'])                                                                                                                                    #sorting the tabel for 'Year','Instrument', and 'Month'
+
+
+  #7. Calculation of the return
+  result_return_data_file['Stock_price_2'] = result_return_data_file.groupby('Instrument')['Kurs'].shift(1)                                                                                                                               #Creating of a new column with the stock price of the previous month
+  current_price = result_return_data_file['Kurs']                                                                                                                                                                                         #Variable of the stock price of the current month
+  price_previous_month = result_return_data_file['Stock_price_2']                                                                                                                                                                         #Variable of the stock price of the previous month
+  dividend = result_return_data_file['Dividende_brutto_bereinigt']                                                                                                                                                                        #Variable of the dividend
+  result_return_data_file['Return_monthly'] = return_calculation(stockprice1=current_price, stockprice2=price_previous_month, dividend=dividend)                                                                                          #Calculation of the monthly stock return and creating of a new colmns
+
+
+  #8. Reorganising the order of the columns
+  result_return_data_file_column_names = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Handelsende_Grund', 'Kurs', 'Stock_price_2', 'Dividende_brutto_bereinigt', 'Return_monthly']  #List of all columns in the correct order
+  result_return_data_file = result_return_data_file[result_return_data_file_column_names]                                                                                                                                                 #Reorganising the columns in the correct order
+
+
+  #9. Storage of yearly tables
+  file_name_result_single_year = f'B_return_data_{year_of_data}_VORJAHR.csv'
+  file_path_result_single_year = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.A_Aktienrenditen_gesamt/{file_name_result_single_year}'
+  result_return_data_file.to_csv(file_path_result_single_year, index=False)
+
+
+  #10. Adding single year to all years list
+  result_list_all_years.append(result_return_data_file)
+
+
+  print(f'-------------------- Processing year: {year_of_data} was successful --------------------\n')
+
+  #11. Updating the year of calculation
+  year_of_data += 1
+
+
+#--------------------------------------------------------------------------------------------------------------------------------------------
+# 5. Data table creation all years
+#--------------------------------------------------------------------------------------------------------------------------------------------
+
+print(f'\n Creating one list with all years')
+
+result_return_data_file_all_years = pd.concat(result_list_all_years, ignore_index=True)                                                             #Creates a table out of all single year tables
+
+#Filters out duplicate June start rows (where Rebalancing_Jahr equals Year and is greater than start_year) from subsequent years to prevent data duplication caused by overlapping annual datasets.
+result_return_data_file_all_years = result_return_data_file_all_years[
+    ~(
+        (result_return_data_file_all_years['Rebalancing_Jahr'] == result_return_data_file_all_years['Year']) &
+        (result_return_data_file_all_years['Month'] == 6) &
+        (result_return_data_file_all_years['Rebalancing_Jahr'] > start_year)
+    )
+].copy()
+
+result_return_data_file_all_years.to_csv(file_path_result_all_years, index=False)                                                                   #Storage of the new table
+
+print('-------------------- Processing whole list for all years was successful --------------------\n')
+
+
+print(f'\n\n\n-------------------- End of code --------------------\n\n\n')
