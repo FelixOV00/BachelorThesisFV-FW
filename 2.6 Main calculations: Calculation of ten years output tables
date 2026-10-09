@@ -6,7 +6,7 @@ To retrieve the annual tables for all portfolio constructions and the benchmark 
 The calculated tables are saved and used to create charts to visualise the performance.
 '''
 
-#Code 4 Calculation of ten-years output tables
+#Code 2.6 Calculation of ten-years output tables
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ while year_of_data <= end_year:
 
 
   print(f'Year {year_of_data} is successfully added to result list\n')
-  
+
   #5. Updating the current year
   year_of_data += 1
 
@@ -244,7 +244,7 @@ for portfolio_factor in portfolio_factor_list:
 
 
         print(f'Year {year_of_data} is successfully added to result list\n')
-        
+
         #5. Updating the current year
         year_of_data += 1
 
@@ -425,7 +425,7 @@ for single_metric in portfolio_metric_list:
 
 
           print(f'Year {year_of_data} is successfully added to result list\n')
-          
+
           #5. Updating the current year
           year_of_data += 1
 
