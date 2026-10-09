@@ -4,7 +4,7 @@ The following code calculates all statistical results of the empirical study.
 The output format for documentation tables are CSV and for most of the empirical results the output format is an Excel template.
 '''
 
-#Code 5.4 Calculation of all statistical result metrics
+#Code 4. Calculation of all statistical result metrics
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -499,10 +499,10 @@ def return_difference_calc(portfolio_return_premium_file_name, monthly_portfolio
   return result_dic
 
 
-# i. Riskpremium, Alpha, and Beta (regression section)
+# i. Risk premium, Alpha, and Beta (regression section)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 
-# i.1 Riskpremium
+# i.1 Risk premium
 
 #Description: This function calculates the annualised risk premia.
 
@@ -855,6 +855,9 @@ for portfolio_factor in portfolio_factor_list:
 
       #6.E Retrieving Alpha's t-statistic value from the result dictionary
       statistical_result_dic['Alpha (CAPM) t-statistik'] = capm_result_dic['Alpha_t_stat']
+
+      #6.F Retrieving Alpha's p-value from the result dictionary
+      statistical_result_dic['Alpha (CAPM) p-value'] = capm_result_dic['Alpha_p_value']
 
 
       #7. Calculation of Information Ratio (Benchmark)
@@ -1469,7 +1472,7 @@ for nomalising_procedure in nomalising_procedure_list:
 
 
   #3. Creation of a single table with all required columns
-  #3.A First merg between combination and value portfolio file
+  #3.A First merge between combination and value portfolio file
   merg_regression_table_comb_val = pd.merge(
       combination_portfoio_regression_table,
       value_portfoio_regression_table,
@@ -1606,7 +1609,7 @@ for nomalising_procedure in nomalising_procedure_list:
   value_ebitda_to_enterprisevalue_regression_table = value_ebitda_to_enterprisevalue_table_copy[value_ebitda_to_enterprisevalue_table_necessary_columns].copy()
 
 
-  #1.B Quality Portfolio and it's metric portfolio
+  #1.B Quality Portfolio and its metric portfolio
   #1.B.1 Quality Portfolio
   quality_table_file_name = f'Return_premium_table_quality_{nomalising_procedure}.csv'
   quality_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/quality/{quality_table_file_name}'
