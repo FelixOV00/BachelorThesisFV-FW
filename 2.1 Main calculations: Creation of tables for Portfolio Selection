@@ -8,7 +8,7 @@ The code serves the following purpose: using raw data retrieved from LSEG to:
       b. processing table: This table will be used for the subsequent processing steps performed by the next piece of code. It contains only the results relevant to further calculations, thereby ensuring traceability throughout the process.
 '''
 
-#Code 3: Table creation for calculating metrics, normalising metrics and z-transformation.
+#Code 2.1: Table creation for calculating metrics, normalising metrics and z-transformation.
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -88,16 +88,15 @@ result_list_metric_calculation = []                                             
 #Description: Calculation of the metric earnings yield.
 
 #Input:
-#Three arguments are necessary:
-# price = the stock price of the company at time t
-# outstandingshares = the amount of outstandingshares of the company at time t
+#Two arguments are necessary:
+# marketcapitalisation = the market capitalisation of the stock
 # earnings = net income of the company
 
 #Output:
 # ey = earnings yield of the company
 
-def earningsyiel(price, outstandingshares, earnings):
-  ey = earnings / (price * outstandingshares)
+def earningsyiel(marketcapitalisation, earnings):
+  ey = earnings / (marketcapitalisation)
   return ey
 
 
@@ -107,18 +106,17 @@ def earningsyiel(price, outstandingshares, earnings):
 #this function. However the function does not return the result of this calculation.
 
 #Input:
-#Four arguments are necessary:
-# price = the stock price of the company at time t
-# outstandingshares = the amount of outstandingshares of the company at time t
+#Three arguments are necessary:
+# marketcapitalisation = the market capitalisation of the stock
 # totalassets = total assets of the company
 # debt = total debt of the company
 
 #Output:
 # bp = book-to-price metric of the company
 
-def booktoprice(price, outstandingshares, totalassets, debt):
+def booktoprice(marketcapitalisation, totalassets, debt):
   book = totalassets - debt
-  bp = book / (price * outstandingshares)
+  bp = book / (marketcapitalisation)
   return bp
 
 
@@ -126,16 +124,15 @@ def booktoprice(price, outstandingshares, totalassets, debt):
 #Description: Calculation of the metric cashflow-to-price.
 
 #Input:
-#Three arguments are necessary:
-# price = the stock price of the company at time t
-# outstandingshares = the amount of outstandingshares of the company at time t
+#Two arguments are necessary:
+# marketcapitalisation = the market capitalisation of the stock
 # cashflow = free cash flow of the company
 
 #Output:
 # cp = cashflow-to-price metric of the company
 
-def cashflowtoprice(price, outstandingshares, cashflow):
-  cp = cashflow / (price * outstandingshares)
+def cashflowtoprice(marketcapitalisation, cashflow):
+  cp = cashflow / (marketcapitalisation)
   return cp
 
 
@@ -145,9 +142,8 @@ def cashflowtoprice(price, outstandingshares, cashflow):
 #firm, but does not return the result as another output of the function.
 
 #Input:
-#Five arguments are necessary:
-# price = the stock price of the company at time t
-# outstandingshares = the amount of outstandingshares of the company at time t
+#Four arguments are necessary:
+# marketcapitalisation = the market capitalisation of the stock
 # liquidity = total liquidity of the company
 # debt = total debt of the company
 # ebitda = EBITDA of the company
@@ -155,8 +151,8 @@ def cashflowtoprice(price, outstandingshares, cashflow):
 #Output:
 # ebitdatoev = EBITDA to Enterprise value metric of the company
 
-def ebitda_to_ev(price, outstandingshares, debt, liquidity, ebitda):
-  ev = (price * outstandingshares) + debt - liquidity
+def ebitda_to_ev(marketcapitalisation, debt, liquidity, ebitda):
+  ev = (marketcapitalisation) + debt - liquidity
   ebitdatoev = ebitda / ev
   return ebitdatoev
 
@@ -192,13 +188,13 @@ def accural(netpbexi, cfoperatings, totalassets2):
 #Input:
 #Two arguments are necessary:
 # debt = total debt of the company
-# equity = total equity of the company
+# totalassets = total assets of year t
 
 #Output:
 # leverage = leverage metric of the company
 
-def leverage(debt, equity):
-  leverage = debt / equity
+def leverage(debt, totalassets):
+  leverage = debt / totalassets
   return leverage
 
 
@@ -256,22 +252,22 @@ metric_dictionary = {
     'Earnings_Yield': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Jahresueberschuss', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Jahresueberschuss', 'Marktkapitalisierung']
     },
     'Book_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Marktkapitalisierung']
     },
     'Cashflow_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Free_Cash_Flow', 'Kurs_30_06', 'Aktien_ausstehend']
+        'raw_data': ['Free_Cash_Flow', 'Marktkapitalisierung']
     },
     'EBITDA_to_Enterprisevalue': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Aktien_ausstehend', 'Kurs_30_06', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
+        'raw_data': ['Marktkapitalisierung', 'Gesamtverschuldung', 'Liquide_Mittel', 'EBITDA']
     },
     'Accurals': {
         'factor': 'quality',
@@ -281,7 +277,7 @@ metric_dictionary = {
     'Leverage': {
         'factor': 'quality',
         'logic': 'negativ',
-        'raw_data': ['Gesamtverschuldung', 'Eigenkapital']
+        'raw_data': ['Gesamtverschuldung', 'Gesamtvermoegen']
     },
     'Return_on_Assets': {
         'factor': 'quality',
@@ -294,7 +290,6 @@ metric_dictionary = {
         'raw_data': ['Bruttogewinn', 'Umsatz', 'Bruttogewinn_VJ', 'Umsatz_VJ']
     }
 }
-
 
 # d. Algorithm for decision of the underlying function (metric)
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -318,10 +313,9 @@ def metric_decision_calculation(metric_name, dictionary_info, file_name):
     required_data = dictionary_info['raw_data']                                                                         #Searches for the raw data in the dictionary 'metric_dictionary'
 
     earnings_ey = file_name[required_data[0]]                                                                           #This section defines the arguments of the metric
-    price_ey = file_name[required_data[1]]
-    outstandingshares_ey = file_name[required_data[2]]
+    marketcapitalisation_ey = file_name[required_data[1]]
 
-    metric_value = earningsyiel(price=price_ey, earnings=earnings_ey, outstandingshares=outstandingshares_ey)           #This row calls the defined function of the metric
+    metric_value = earningsyiel(earnings=earnings_ey, marketcapitalisation=marketcapitalisation_ey)                     #This row calls the defined function of the metric
                                                                                                                         #The function is defined for all metrics in the same way.
   #2. Book-to-Price
   elif metric_name == 'Book_to_Price':
@@ -329,32 +323,29 @@ def metric_decision_calculation(metric_name, dictionary_info, file_name):
 
     totalassets_bp = file_name[required_data[0]]
     debt_bp = file_name[required_data[1]]
-    price_bp = file_name[required_data[2]]
-    outstandingshares_bp = file_name[required_data[3]]
+    marketcapitalisation_bp = file_name[required_data[2]]
 
-    metric_value = booktoprice(price=price_bp, totalassets=totalassets_bp, debt=debt_bp, outstandingshares=outstandingshares_bp)
+    metric_value = booktoprice(marketcapitalisation=marketcapitalisation_bp, totalassets=totalassets_bp, debt=debt_bp)
 
   #3. Cashflow-to-Price
   elif metric_name == 'Cashflow_to_Price':
     required_data = dictionary_info['raw_data']
 
     cashflow_cp = file_name[required_data[0]]
-    price_cp = file_name[required_data[1]]
-    outstandingshares_cp = file_name[required_data[2]]
+    marketcapitalisation_cp = file_name[required_data[1]]
 
-    metric_value = cashflowtoprice(price=price_cp, cashflow=cashflow_cp, outstandingshares=outstandingshares_cp)
+    metric_value = cashflowtoprice(marketcapitalisation=marketcapitalisation_cp, cashflow=cashflow_cp)
 
   #4. EBITDA_to_Enterprisevalue
   elif metric_name == 'EBITDA_to_Enterprisevalue':
     required_data = dictionary_info['raw_data']
 
-    outstandingshares_ebev = file_name[required_data[0]]
-    price_ebev = file_name[required_data[1]]
-    debt_ebev = file_name[required_data[2]]
-    liquidity_ebev = file_name[required_data[3]]
-    ebitda_ebev = file_name[required_data[4]]
+    marketcapitalisation_ebev = file_name[required_data[0]]
+    debt_ebev = file_name[required_data[1]]
+    liquidity_ebev = file_name[required_data[2]]
+    ebitda_ebev = file_name[required_data[3]]
 
-    metric_value = ebitda_to_ev(price=price_ebev, outstandingshares=outstandingshares_ebev, debt=debt_ebev, liquidity=liquidity_ebev, ebitda=ebitda_ebev)
+    metric_value = ebitda_to_ev(marketcapitalisation=marketcapitalisation_ebev, debt=debt_ebev, liquidity=liquidity_ebev, ebitda=ebitda_ebev)
 
   #5. Accurals - Joseph Piotroski
   elif metric_name == 'Accurals':
@@ -371,9 +362,9 @@ def metric_decision_calculation(metric_name, dictionary_info, file_name):
     required_data = dictionary_info['raw_data']
 
     debt_lev = file_name[required_data[0]]
-    equity_lev = file_name[required_data[1]]
+    totalassets_lev = file_name[required_data[1]]
 
-    metric_value = leverage(debt=debt_lev, equity=equity_lev)
+    metric_value = leverage(debt=debt_lev, totalassets=totalassets_lev)
 
   #7. Return_on_Assets
   elif metric_name == 'Return_on_Assets':
@@ -433,7 +424,7 @@ def ihs_normalisation(metric_name):
 
 
 #3. Yeo Johnson function
-#Description: This function returns a specific metric normalized using the Yeo Johnson function. This function calls the ihs function form the scipy
+#Description: This function returns a specific metric normalized using the Yeo Johnson function. This function calls the Yeo Johnson function form the scipy
 #library. Due to the reason, that the function is sensitive to missing data points, all missing data points are excluded in this function, but will
 #still return NaN as result in the case that the function cannot be applied.
 
@@ -582,7 +573,7 @@ def z_value_negativ(x, my, sigma):
 
 
 #3. function to control the use of both functions
-#Description: This function controls the usage of the functions of the z-value dependent on the economic interpretation of the underlying metric (positive or 
+#Description: This function controls the usage of the functions of the z-value dependent on the economic interpretation of the underlying metric (positive or
 #negative) that is stored in the metric dictionary of this code. The function calculates the required mean and standard deviation and calls the z-value functions.
 
 #Input:
