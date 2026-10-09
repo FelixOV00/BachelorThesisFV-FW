@@ -6,7 +6,7 @@ Calculation of the benchmark return on a montly and time series basis for each e
 The calculation is equal to the calculation of the portfolio returns in the previous subcode 3.B.
 '''
 
-#Code 3.C Calculation of the benchmark return on a monthly and yearly basis
+#Code 2.5 Calculation of the benchmark return on a monthly and yearly basis
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -300,6 +300,7 @@ while year_of_data <= end_year:
   #3.J Setting the current stock weight
   #Note: the current stock weight is the weight of the stock at the end of the previous month
   #3.J.1 Calculation of the current stock weight
+  portfolio_table = portfolio_table.sort_values(by=['Instrument', 'Year', 'Month'])
   portfolio_table['current_weight'] = current_portfolio_weight(file_name_after_merge=portfolio_table, instrument_column='Instrument', dynamic_weight_column='dynamic_weight', start_weight_column='start_weight')
 
   #3.J.2 Correction of the current stock weight
@@ -328,7 +329,7 @@ while year_of_data <= end_year:
 
 
   #4. Reorganising the order of the columns
-  columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'Aktien_ausstehend', 'GICS_Sektor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_unbereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
+  columns_order_result_table = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Dividende_Ex_Datum', 'Instrument', 'Unternehmensname', 'GICS_Sektor', 'Handelsende_Grund', 'sector_weight', 'stock_weight', 'start_weight', 'Number_of_shares', 'start_price', 'stock_portion', 'monthly_sum_stock_portion', 'dynamic_weight', 'current_weight', 'Kurs', 'Stock_price_2', 'Dividende_brutto_bereinigt', 'Return_monthly', 'monthly_portfolio_return', 'return_factor', 'time_series_portfolio_return']
   portfolio_table = portfolio_table[columns_order_result_table]
 
 
@@ -348,7 +349,7 @@ while year_of_data <= end_year:
   portfolio_table_copy = portfolio_table.copy()
 
   #6.B.2 Reorganising the columns
-  columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Aktien_ausstehend', 'Handelsende_Grund', 'monthly_portfolio_return', 'time_series_portfolio_return']
+  columns_further_calculation = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Handelsende_Grund', 'monthly_portfolio_return', 'time_series_portfolio_return']
   portfolio_table_copy = portfolio_table[columns_further_calculation]
 
   #6.B.3 Shortening of the table so every month is a single row
