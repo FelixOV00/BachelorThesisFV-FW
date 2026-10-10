@@ -290,7 +290,7 @@ def ledoit_wolf_sr_spread_test(monthly_return_benchmark_portfolio_tabel, r_code_
   #'r_returns <- as.matrix(r_returns_raw)': Converting the R-object to a numerical matrix
   #'calibration <- block.size.calibrate_(r_returns)': Calibration of block size
   #'b_opt <- calibration$b.optimal': Decision to the optimal block size
-  #'test_result <- boot.time.inference_(r_returns, b=b_opt, M=4999)': Running of the bootstrapping function (Note: number of iterations in the bootstrep method of Ledoit and Wolf is 4.999 (Ledoit & Wolf, 2008, pp. 858))
+  #'test_result <- boot.time.inference_(r_returns, b=b_opt, M=4999)': Running of the bootstrapping function (Note: number of iterations in the bootstrep method of Ledoit and Wolf is 4.999 (Ledoit & Wolf, 2008, p. 858))
   #'list(...)': Creating a result list for all operations for the sharpe ratio difference, the corresponding p-value, and the optimal block size
   result_r = robjects.r('''
         r_returns <- as.matrix(r_returns_raw)
@@ -902,17 +902,17 @@ for portfolio_factor in portfolio_factor_list:
 
       '''
       #11. Calculation of ∆ Sharpe Ratio (Benchmark) and its significance
-      #Note: The input argument of the function is a table that only consists of two columns: monthly portfolio and benchmark return
+      #Note: The input argument of the function is a table that only consists of two columns: monthly excess portfolio and benchmark return over the risk-free rate
       print('Calculation of ∆ Sharpe Ratio (Benchmark) and its significance')
 
       #11.A Creating copies of the data tables
-      #11.A.1 Factor portfolio file (necessary column name for this calculation: monthly_portfolio_return)
-      factor_portfoio_table_sr_spread_copy = factor_portfoio_table.copy()
-      factor_portfoio_table_sr_spread_copy.rename(columns={'monthly_portfolio_return': 'monthly_factor_portfolio_return'}, inplace=True)
+      #11.A.1 Factor portfolio file (necessary column name for this calculation: f'{portfolio_kind}_Riskpremium')
+      factor_portfoio_table_sr_spread_copy = factor_portfoio_table_return_premium.copy()
+      factor_portfoio_table_sr_spread_copy.rename(columns={f'{portfolio_kind}_Riskpremium': 'monthly_factor_portfolio_return'}, inplace=True)
 
-      #11.A.2 Benchmark file (necessary column name for this calculation: monthly_portfolio_return)
-      benchmark_file_capm_sr_spread_copy = benchmark_file.copy()
-      benchmark_file_capm_sr_spread_copy.rename(columns={'monthly_portfolio_return': 'monthly_benchmark_portfolio_return'}, inplace=True)
+      #11.A.2 Benchmark file (necessary column name for this calculation: MKT_Riskpremium)
+      benchmark_file_capm_sr_spread_copy = mkt_portfolio_tabel.copy()
+      benchmark_file_capm_sr_spread_copy.rename(columns={'MKT_Riskpremium': 'monthly_benchmark_portfolio_return'}, inplace=True)
 
       #11.B Merging both tables
       merg_portfolio_return_sr_spread_all_columns = pd.merge(
@@ -935,7 +935,10 @@ for portfolio_factor in portfolio_factor_list:
       statistical_result_dic['∆ Sharpe Ratio (Benchmark)'] = sr_spread_dic['Sharpe_Difference']
 
       #11.F Retrieving the Sharpe Ratio spread significance
-      statistical_result_dic['∆ Sharpe Ratio (Benchmark) Significance'] = sr_spread_dic['p_Value']
+      statistical_result_dic['∆ Sharpe Ratio (Benchmark) Significance p-value'] = sr_spread_dic['p_Value']
+
+      #11.G Retrieving the Sharpe Ratio spread Optimal Block Size
+      statistical_result_dic['∆ Sharpe Ratio (Benchmark) Optimal Block Size'] = sr_spread_dic['Optimal_Block_Size']
       '''
 
 
@@ -1025,18 +1028,18 @@ for portfolio_factor in portfolio_factor_list:
 
     '''
     #4. Calculation of ∆ Sharpe Ratio (Top and Flop Portfolio) and its significance
-    #Note: The input argument of the function is a table that only consists of two columns: monthly portfolio return of top and flop portfolio
+    #Note: The input argument of the function is a table that only consists of two columns: monthly excess portfolio return of top and flop portfolio
     #Necessary column name for this calculation:
-    #1. 'monthly_portfolio_return_top'
-    #2. 'monthly_portfolio_return_flop'
+    #1. 'top_Riskpremium'
+    #2. 'flop_Riskpremium'
     print('Calculation of ∆ Sharpe Ratio (Top and Flop Portfolio) and its significance')
 
     #4.A Creating a table that only consist of the two necessary columns
-    factor_portfoio_difference_sr_spread = factor_portfoio_difference_table[['monthly_portfolio_return_top', 'monthly_portfolio_return_flop']].copy()
+    factor_portfoio_difference_sr_spread = factor_portfoio_difference_table[['top_Riskpremium', 'flop_Riskpremium']].copy()
 
     #4.B Calculation of the Sharpe Ratio spread via Ledoit & Wolf spread test function
     factor_sr_spread_dic = ledoit_wolf_sr_spread_test(
-        monthly_return_benchmark_portfolio_tabel=merg_portfolio_return_sr_spread,
+        monthly_return_benchmark_portfolio_tabel=factor_portfoio_difference_sr_spread,
         r_code_path='/content/drive/MyDrive/Bachelorthesis/Ledoit_Wolf_Test/SharpeR/'
     )
 
@@ -1045,6 +1048,9 @@ for portfolio_factor in portfolio_factor_list:
 
     #4.E Retreiving the Sharpe Ratio spread significance
     statistical_portfoio_difference_result_dic['∆ Sharpe Ratio (Top and Flop Portfolio) Significance'] = factor_sr_spread_dic['p_Value']
+
+    #4.F Retreiving the Sharpe Ratio spread Optimal Block Size
+    statistical_portfoio_difference_result_dic['∆ Sharpe Ratio (Top and Flop Portfolio) Optimal Block Size'] = factor_sr_spread_dic['Optimal_Block_Size']
     '''
 
     #5. Adding all results in on the result table
