@@ -199,7 +199,7 @@ def max_draw_down_calc(portfolio_file_name, monthly_return_factor_column_name):
 
 #d.1 Metric calculation:
 
-#Description: This function calculates the Sharpe Ratio of a portfolio (Sharpe, 1966).
+#Description: This function calculates the Sharpe Ratio of a portfolio (Sharpe, 1994).
 
 #Input:
 #Two arguments are necessary:
@@ -213,7 +213,7 @@ def max_draw_down_calc(portfolio_file_name, monthly_return_factor_column_name):
 def sharpe_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate_column_name):
   excess_return_sr = portfolio_file_name[monthly_portfolio_return_column_name] - portfolio_file_name[riskfree_rate_column_name]                #Calculation of the excess return
   arithmetic_return_mean = np.mean(excess_return_sr)                                                                                           #Calculation of the arithmetic mean
-  standard_deviation_return = np.std(portfolio_file_name[monthly_portfolio_return_column_name], ddof=1)                                        #Calculation of the standard deviation of the return
+  standard_deviation_return = np.std(excess_return_sr, ddof=1)                                                                                 #Calculation of the standard deviation of the excess return
   sr = arithmetic_return_mean / standard_deviation_return                                                                                      #Calculation of the sharpe ratio
   return sr
 
@@ -262,9 +262,9 @@ def psr(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate
 
 #Spread significance (Ledoit & Wolf Test)
 
-#Description: This function calculates the Sharpe Ratio spread and its significance using the Ledoit-Wolf-Test. Due to the high complexity
-#the Ledoit-Wolf-Test performs through the original code of the authors of this test. However, this test is a R code it is neccessary to
-#open a virtual R code space in Python for this calculation.
+#Description: This function calculates the Sharpe Ratio spread and its significance using the Ledoit-Wolf-Test (Ledoit and Wolf, 2008). Due to the
+#high complexity the Ledoit-Wolf-Test performs through the original code of the authors of this test. However, this test is a R code so it is
+#neccessary to open a virtual R code space in Python for this calculation.
 #Note: this is a highly complex calculation that can take several hours to perform for each portfolio.
 
 #Input:
@@ -333,9 +333,9 @@ def ledoit_wolf_sr_spread_test(monthly_return_benchmark_portfolio_tabel, r_code_
 def ska_sharpe_ratio_calc(portfolio_file_name, monthly_portfolio_return_column_name, riskfree_rate_column_name, z_c=-1.96):
   excess_return_sr = portfolio_file_name[monthly_portfolio_return_column_name] - portfolio_file_name[riskfree_rate_column_name]              #Calculation of the excess return
   arithmetic_return_mean = np.mean(excess_return_sr)                                                                                         #Calculation of the arithmetic mean
-  standard_deviation_return = np.std(portfolio_file_name[monthly_portfolio_return_column_name], ddof=1)                                      #Calculation of the standard deviation of the returns
-  excess_kurtosis = stat.kurtosis(portfolio_file_name[monthly_portfolio_return_column_name], fisher=True, bias=False)                        #Calculation of the excess kurtosis
-  fischers_skew = stat.skew(portfolio_file_name[monthly_portfolio_return_column_name], bias=False)                                           #Calculation of the Fisher's skewness
+  standard_deviation_return = np.std(excess_return_sr, ddof=1)                                                                               #Calculation of the standard deviation of the excess return
+  excess_kurtosis = stat.kurtosis(excess_return_sr, fisher=True, bias=False)                                                                 #Calculation of the excess kurtosis of the excess return
+  fischers_skew = stat.skew(excess_return_sr, bias=False)                                                                                    #Calculation of the Fisher's skewness of the excess return
   z_cf = (                                                                                                                                   #Calculation of the Cornish–Fisher (1938) expansion
       z_c
       + ((1 / 6) * ((z_c ** 2) - 1) * fischers_skew)
@@ -768,32 +768,57 @@ for portfolio_factor in portfolio_factor_list:
 
       print(f'\nProcessing {portfolio_factor}-{portfolio_kind}-combination for normalising procedure {nomalising_procedure}')
 
-      #1. Retrieving the necessary data files
+      #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
       #1.A Factor portfolio file
       factor_portfoio_table_file_name = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
       factor_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{factor_portfoio_table_file_name}'
       factor_portfoio_table = pd.read_csv(factor_portfoio_table_file_path)
+      factor_portfoio_table = factor_portfoio_table.sort_values(by=['Year', 'Month'])
+      factor_portfoio_table = factor_portfoio_table[
+          (factor_portfoio_table['Year'] > 2015) |
+          ((factor_portfoio_table['Year'] == 2015) & (factor_portfoio_table['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
       #1.B Porfolio risk premium file
       factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
       factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
       factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+      factor_portfoio_table_return_premium = factor_portfoio_table_return_premium.sort_values(by=['Year', 'Month'])
+      factor_portfoio_table_return_premium = factor_portfoio_table_return_premium[
+          (factor_portfoio_table_return_premium['Year'] > 2015) |
+          ((factor_portfoio_table_return_premium['Year'] == 2015) & (factor_portfoio_table_return_premium['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
       #1.C Risk premium data files (MKT, SMB, WML)
       #1.C.1 Market risk premium file
       mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
       mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
       mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+      mkt_portfolio_tabel = mkt_portfolio_tabel.sort_values(by=['Year', 'Month'])
+      mkt_portfolio_tabel = mkt_portfolio_tabel[
+          (mkt_portfolio_tabel['Year'] > 2015) |
+          ((mkt_portfolio_tabel['Year'] == 2015) & (mkt_portfolio_tabel['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
       #1.C.2 SMB and WML risk premium file
       smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
       smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
       smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+      smb_wml_portfolio_tabel = smb_wml_portfolio_tabel.sort_values(by=['Year_current_year', 'Month'])
+      smb_wml_portfolio_tabel = smb_wml_portfolio_tabel[
+          (smb_wml_portfolio_tabel['Year_current_year'] > 2015) |
+          ((smb_wml_portfolio_tabel['Year_current_year'] == 2015) & (smb_wml_portfolio_tabel['Month'] >= 7))
+      ].sort_values(by=['Year_current_year', 'Month']).copy().reset_index(drop=True)
 
       #1.D Benchmark file
       benchmark_file_name = f'Portfolio_returns_benchmark_2015_2024.csv'
       benchmark_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{benchmark_file_name}'
       benchmark_file = pd.read_csv(benchmark_file_path)
+      benchmark_file = benchmark_file.sort_values(by=['Year', 'Month'])
+      benchmark_file = benchmark_file[
+          (benchmark_file['Year'] > 2015) |
+          ((benchmark_file['Year'] == 2015) & (benchmark_file['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
 
       #2. Creating a dictionary with all statistical results
@@ -842,6 +867,8 @@ for portfolio_factor in portfolio_factor_list:
           on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
           how='left'
       )
+
+      merg_portfolio_return_premium = merg_portfolio_return_premium.sort_values(by=['Year', 'Month']).reset_index(drop=True)
 
       #6.C Calculation of CAPM regression
       capm_result_dic = capm_alpha_calc(
@@ -900,7 +927,7 @@ for portfolio_factor in portfolio_factor_list:
       )
 
 
-      '''
+  
       #11. Calculation of ∆ Sharpe Ratio (Benchmark) and its significance
       #Note: The input argument of the function is a table that only consists of two columns: monthly excess portfolio and benchmark return over the risk-free rate
       print('Calculation of ∆ Sharpe Ratio (Benchmark) and its significance')
@@ -939,7 +966,7 @@ for portfolio_factor in portfolio_factor_list:
 
       #11.G Retrieving the Sharpe Ratio spread Optimal Block Size
       statistical_result_dic['∆ Sharpe Ratio (Benchmark) Optimal Block Size'] = sr_spread_dic['Optimal_Block_Size']
-      '''
+  
 
 
       #12. Skewness and kurtosis adjusted Sharpe Ratio (SKASR)
@@ -968,16 +995,46 @@ for portfolio_factor in portfolio_factor_list:
       statistical_result_table[nomalising_procedure] = pd.Series(statistical_result_dic)
 
 
-    #15. Storing the result table
-    #15.A Defining storage settings
+      #15. Storing the result table
+      #15.A Storing the calculation table
+      #15.A.1 Defining storage settings
+      factor_portfoio_table_calculation_file_name = f"factor_portfoio_table_FF1_Calc_table_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv"
+      factor_portfoio_table_calculation_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{factor_portfoio_table_calculation_file_name}'
+
+      factor_portfoio_table_return_premium_file_name = f"Return_premium_table_FF1_Calc_table_{portfolio_factor}_{nomalising_procedure}.csv"
+      factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{factor_portfoio_table_return_premium_file_name}'
+
+      mkt_portfolio_tabel_file_name = f"MKT_riskpremium_table_all_years_FF1_Calc_table.csv"
+      mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{mkt_portfolio_tabel_file_name}'
+
+      smb_wml_portfolio_tabel_file_name = f"SMB_WML_riskpremium_table_all_years_FF1_Calc_table.csv"
+      smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{smb_wml_portfolio_tabel_file_name}'
+
+      benchmark_file_name = f"Portfolio_returns_benchmark_2015_2024_FF1_Calc_table.csv"
+      benchmark_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{benchmark_file_name}'
+
+      #15.A.2 Storing the file as an CSV Table
+      factor_portfoio_table.to_csv(factor_portfoio_table_calculation_file_path, index=False)
+
+      factor_portfoio_table_return_premium.to_csv(factor_portfoio_table_return_premium_file_path, index=False)
+
+      mkt_portfolio_tabel.to_csv(mkt_portfolio_tabel_file_path, index=False)
+
+      smb_wml_portfolio_tabel.to_csv(smb_wml_portfolio_tabel_file_path, index=False)
+
+      benchmark_file.to_csv(benchmark_file_path, index=False)
+
+
+    #15.B.1 Defining storage settings
     stistical_result_file_name = f"Results_FF1_{portfolio_factor}_{portfolio_kind}.xlsx"
     stistical_result_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Result_tables/FF1/{stistical_result_file_name}'
 
-    #15.B Storing the file as an Excel template
+    #15.B.2 Storing the file as an Excel template
     statistical_result_table.to_excel(
         stistical_result_file_path,
         sheet_name="stistical_result_FF1"
     )
+
 
     print(f'Storage of the result tables was successfut\nStorage path: {stistical_result_file_path}')
 
@@ -997,10 +1054,15 @@ for portfolio_factor in portfolio_factor_list:
 
     print(f'\nProcessing {portfolio_factor} difference between top and flop portfolio for normalising procedure {nomalising_procedure}')
 
-    #1. Retrieving the necessary data files
+    #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
     factor_portfoio_difference_table_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
     factor_portfoio_difference_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_difference_table_file_name}'
     factor_portfoio_difference_table = pd.read_csv(factor_portfoio_difference_table_file_path)
+    factor_portfoio_difference_table = factor_portfoio_difference_table.sort_values(by=['Year', 'Month'])
+    factor_portfoio_difference_table = factor_portfoio_difference_table[
+        (factor_portfoio_difference_table['Year'] > 2015) |
+        ((factor_portfoio_difference_table['Year'] == 2015) & (factor_portfoio_difference_table['Month'] >= 7))
+    ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
 
     #2. Creating a dictionary with all statistical results
@@ -1026,7 +1088,7 @@ for portfolio_factor in portfolio_factor_list:
     #3.A.2 Retrieving the return difference p-value
     statistical_portfoio_difference_result_dic['Return difference p-value'] = return_difference_dic['Alpha_p_value']
 
-    '''
+    
     #4. Calculation of ∆ Sharpe Ratio (Top and Flop Portfolio) and its significance
     #Note: The input argument of the function is a table that only consists of two columns: monthly excess portfolio return of top and flop portfolio
     #Necessary column name for this calculation:
@@ -1051,7 +1113,7 @@ for portfolio_factor in portfolio_factor_list:
 
     #4.F Retreiving the Sharpe Ratio spread Optimal Block Size
     statistical_portfoio_difference_result_dic['∆ Sharpe Ratio (Top and Flop Portfolio) Optimal Block Size'] = factor_sr_spread_dic['Optimal_Block_Size']
-    '''
+    
 
     #5. Adding all results in on the result table
     print(f'\nCalculation of all statistical metrics was successful\n\nStart storage of the result tables')
@@ -1080,16 +1142,26 @@ print(f'\nProcessing benchmark')
 #Creation of an empty data table for all statistical results
 statistical_result_table_benchmark = pd.DataFrame()
 
-#1. Retrieving the necessary data files
+#1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
 #1.A Benchmark return file all ten years
 benchmark_table_file_name = f'Portfolio_returns_benchmark_2015_2024.csv'
 benchmark_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.C_Benchmark_Berechnung/tables_for_further_calculation/{benchmark_table_file_name}'
 benchmark_table = pd.read_csv(benchmark_table_file_path)
+benchmark_table = benchmark_table.sort_values(by=['Year', 'Month'])
+benchmark_table = benchmark_table[
+    (benchmark_table['Year'] > 2015) |
+    ((benchmark_table['Year'] == 2015) & (benchmark_table['Month'] >= 7))
+].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
 #1.B MKT file (contains benchmark and riskfree rate return)
 mkt_table_file_file_name = f'MKT_riskpremium_table_all_years.csv'
-mkt_table_file_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
+mkt_table_file_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_table_file_file_name}'
 mkt_table = pd.read_csv(mkt_table_file_file_path)
+mkt_table = mkt_table.sort_values(by=['Year', 'Month'])
+mkt_table = mkt_table[
+    (mkt_table['Year'] > 2015) |
+    ((mkt_table['Year'] == 2015) & (mkt_table['Month'] >= 7))
+].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
 
 #2. Creating a dictionary with all statistical results
@@ -1188,11 +1260,16 @@ for market_regime in range(number_market_regimes):
 
         print(f'\nProcessing {portfolio_factor}-{portfolio_kind}-combination for normalising procedure {nomalising_procedure}')
 
-        #1. Retrieving the necessary data files
+        #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
         #1.A Factor portfolio file
         factor_portfoio_table_file_name = f'Portfolio_returns_{start_year}_{end_year}_{nomalising_procedure}_{portfolio_kind}_{portfolio_factor}.csv'
         factor_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/3_Algorithmus_Berechnung_Portfoliobewegungen_Renditeberechnung/3.B_Portfolio_Berechnungen/{portfolio_factor}/{portfolio_kind}/metric_further_calculation/{nomalising_procedure}/{factor_portfoio_table_file_name}'
         factor_portfoio_table = pd.read_csv(factor_portfoio_table_file_path)
+        factor_portfoio_table = factor_portfoio_table.sort_values(by=['Year', 'Month'])
+        factor_portfoio_table = factor_portfoio_table[
+            (factor_portfoio_table['Year'] > 2015) |
+            ((factor_portfoio_table['Year'] == 2015) & (factor_portfoio_table['Month'] >= 7))
+        ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
 
         #1.B Market regime table
         market_regime_table_file_name = f'2_Regime_HMM_Single_Results_{market_regime}.csv'
@@ -1259,7 +1336,7 @@ for market_regime in range(number_market_regimes):
       regime_calculation_file_name = f"Results_FF1_Calc_table_{portfolio_factor}_{portfolio_kind}_{nomalising_procedure}_Regime_{market_regime}.csv"
       regime_calculation_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF1/{regime_calculation_file_name}'
 
-      #8.A.2 Storing the file as an Excel template
+      #8.A.2 Storing the file as an CSV Table
       portfolio_regime_table.to_csv(regime_calculation_file_path, index=False)
 
 
@@ -1444,11 +1521,16 @@ statistical_result_table_spanning_tests_combination = pd.DataFrame()
 for nomalising_procedure in nomalising_procedure_list:
   print(f'\nProcessing spanning-test of the combination portfolio for normalising procedure {nomalising_procedure}')
 
-  #1. Retrieving the necessary data files
+  #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
   #1.A Combination Portfolio
   combination_portfoio_table_file_name = f'Return_premium_table_combination_{nomalising_procedure}.csv'
   combination_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/combination/{combination_portfoio_table_file_name}'
   combination_portfoio_table = pd.read_csv(combination_portfoio_table_file_path)
+  combination_portfoio_table = combination_portfoio_table.sort_values(by=['Year', 'Month'])
+  combination_portfoio_table = combination_portfoio_table[
+      (combination_portfoio_table['Year'] > 2015) |
+      ((combination_portfoio_table['Year'] == 2015) & (combination_portfoio_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   combination_portfoio_table_copy = combination_portfoio_table.copy()
   combination_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_combination'}, inplace=True)
   combination_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_combination']
@@ -1458,6 +1540,11 @@ for nomalising_procedure in nomalising_procedure_list:
   value_portfoio_table_file_name = f'Return_premium_table_value_{nomalising_procedure}.csv'
   value_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/value/{value_portfoio_table_file_name}'
   value_portfoio_table = pd.read_csv(value_portfoio_table_file_path)
+  value_portfoio_table = value_portfoio_table.sort_values(by=['Year', 'Month'])
+  value_portfoio_table = value_portfoio_table[
+      (value_portfoio_table['Year'] > 2015) |
+      ((value_portfoio_table['Year'] == 2015) & (value_portfoio_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_portfoio_table_copy = value_portfoio_table.copy()
   value_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_value'}, inplace=True)
   value_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_value']
@@ -1467,6 +1554,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_portfoio_table_file_name = f'Return_premium_table_quality_{nomalising_procedure}.csv'
   quality_portfoio_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/quality/{quality_portfoio_table_file_name}'
   quality_portfoio_table = pd.read_csv(quality_portfoio_table_file_path)
+  quality_portfoio_table = quality_portfoio_table.sort_values(by=['Year', 'Month'])
+  quality_portfoio_table = quality_portfoio_table[
+      (quality_portfoio_table['Year'] > 2015) |
+      ((quality_portfoio_table['Year'] == 2015) & (quality_portfoio_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_portfoio_table_copy = quality_portfoio_table.copy()
   quality_portfoio_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_quality'}, inplace=True)
   quality_portfoio_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_quality']
@@ -1486,13 +1578,16 @@ for nomalising_procedure in nomalising_procedure_list:
       how='left'
   )
 
-  #3.B Second merge between the combination-value-file and the quality file
+  #3.B.1 Second merge between the combination-value-file and the quality file
   merg_regression_table = pd.merge(
       merg_regression_table_comb_val,
       quality_portfoio_regression_table,
       on=['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month'],
       how='left'
   )
+
+  #3.B.2 Deletion of the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
+  merg_regression_table = merg_regression_table.sort_values(by=['Year', 'Month']).reset_index(drop=True)
 
 
   #4. Calculation of the spanning test
@@ -1567,12 +1662,17 @@ statistical_result_table_spanning_tests_quality = pd.DataFrame()
 for nomalising_procedure in nomalising_procedure_list:
   print(f'\nProcessing spanning-test of the value and quality portfolio for normalising procedure {nomalising_procedure}')
 
-  #1. Retrieving the necessary data files
+  #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
   #1.A Value Portfolio and its metric portfolio
   #1.A.1 Value Portfolio
   value_table_file_name = f'Return_premium_table_value_{nomalising_procedure}.csv'
   value_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/value/{value_table_file_name}'
   value_table = pd.read_csv(value_table_file_path)
+  value_table = value_table.sort_values(by=['Year', 'Month'])
+  value_table = value_table[
+      (value_table['Year'] > 2015) |
+      ((value_table['Year'] == 2015) & (value_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_table_copy = value_table.copy()
   value_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_value'}, inplace=True)
   value_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_value']
@@ -1582,6 +1682,11 @@ for nomalising_procedure in nomalising_procedure_list:
   value_book_to_price_table_file_name = f'Return_premium_table_Book_to_Price_z_Wert_{nomalising_procedure}.csv'
   value_book_to_price_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Book_to_Price_z_Wert/{value_book_to_price_table_file_name}'
   value_book_to_price_table = pd.read_csv(value_book_to_price_table_file_path)
+  value_book_to_price_table = value_book_to_price_table.sort_values(by=['Year', 'Month'])
+  value_book_to_price_table = value_book_to_price_table[
+      (value_book_to_price_table['Year'] > 2015) |
+      ((value_book_to_price_table['Year'] == 2015) & (value_book_to_price_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_book_to_price_table_copy = value_book_to_price_table.copy()
   value_book_to_price_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Book_to_Price'}, inplace=True)
   value_book_to_price_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Book_to_Price']
@@ -1591,6 +1696,11 @@ for nomalising_procedure in nomalising_procedure_list:
   value_cashflow_to_price_table_file_name = f'Return_premium_table_Cashflow_to_Price_z_Wert_{nomalising_procedure}.csv'
   value_cashflow_to_price_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Cashflow_to_Price_z_Wert/{value_cashflow_to_price_table_file_name}'
   value_cashflow_to_price_table = pd.read_csv(value_cashflow_to_price_table_file_path)
+  value_cashflow_to_price_table = value_cashflow_to_price_table.sort_values(by=['Year', 'Month'])
+  value_cashflow_to_price_table = value_cashflow_to_price_table[
+      (value_cashflow_to_price_table['Year'] > 2015) |
+      ((value_cashflow_to_price_table['Year'] == 2015) & (value_cashflow_to_price_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_cashflow_to_price_table_copy = value_cashflow_to_price_table.copy()
   value_cashflow_to_price_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Cashflow_to_Price'}, inplace=True)
   value_cashflow_to_price_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Cashflow_to_Price']
@@ -1600,6 +1710,11 @@ for nomalising_procedure in nomalising_procedure_list:
   value_earnings_yield_table_file_name = f'Return_premium_table_Earnings_Yield_z_Wert_{nomalising_procedure}.csv'
   value_earnings_yield_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Earnings_Yield_z_Wert/{value_earnings_yield_table_file_name}'
   value_earnings_yield_table = pd.read_csv(value_earnings_yield_table_file_path)
+  value_earnings_yield_table = value_earnings_yield_table.sort_values(by=['Year', 'Month'])
+  value_earnings_yield_table = value_earnings_yield_table[
+      (value_earnings_yield_table['Year'] > 2015) |
+      ((value_earnings_yield_table['Year'] == 2015) & (value_earnings_yield_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_earnings_yield_table_copy = value_earnings_yield_table.copy()
   value_earnings_yield_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Earnings_Yield'}, inplace=True)
   value_earnings_yield_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Earnings_Yield']
@@ -1609,6 +1724,11 @@ for nomalising_procedure in nomalising_procedure_list:
   value_ebitda_to_enterprisevalue_table_file_name = f'Return_premium_table_EBITDA_to_Enterprisevalue_z_Wert_{nomalising_procedure}.csv'
   value_ebitda_to_enterprisevalue_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/EBITDA_to_Enterprisevalue_z_Wert/{value_ebitda_to_enterprisevalue_table_file_name}'
   value_ebitda_to_enterprisevalue_table = pd.read_csv(value_ebitda_to_enterprisevalue_table_file_path)
+  value_ebitda_to_enterprisevalue_table = value_ebitda_to_enterprisevalue_table.sort_values(by=['Year', 'Month'])
+  value_ebitda_to_enterprisevalue_table = value_ebitda_to_enterprisevalue_table[
+      (value_ebitda_to_enterprisevalue_table['Year'] > 2015) |
+      ((value_ebitda_to_enterprisevalue_table['Year'] == 2015) & (value_ebitda_to_enterprisevalue_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   value_ebitda_to_enterprisevalue_table_copy = value_ebitda_to_enterprisevalue_table.copy()
   value_ebitda_to_enterprisevalue_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_EBITDA_to_Enterprisevalue'}, inplace=True)
   value_ebitda_to_enterprisevalue_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_EBITDA_to_Enterprisevalue']
@@ -1620,6 +1740,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_table_file_name = f'Return_premium_table_quality_{nomalising_procedure}.csv'
   quality_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/quality/{quality_table_file_name}'
   quality_table = pd.read_csv(quality_table_file_path)
+  quality_table = quality_table.sort_values(by=['Year', 'Month'])
+  quality_table = quality_table[
+      (quality_table['Year'] > 2015) |
+      ((quality_table['Year'] == 2015) & (quality_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_table_copy = quality_table.copy()
   quality_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_quality'}, inplace=True)
   quality_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_quality']
@@ -1629,6 +1754,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_accurals_table_file_name = f'Return_premium_table_Accurals_z_Wert_{nomalising_procedure}.csv'
   quality_accurals_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Accurals_z_Wert/{quality_accurals_table_file_name}'
   quality_accurals_table = pd.read_csv(quality_accurals_table_file_path)
+  quality_accurals_table = quality_accurals_table.sort_values(by=['Year', 'Month'])
+  quality_accurals_table = quality_accurals_table[
+      (quality_accurals_table['Year'] > 2015) |
+      ((quality_accurals_table['Year'] == 2015) & (quality_accurals_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_accurals_table_copy = quality_accurals_table.copy()
   quality_accurals_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Accurals'}, inplace=True)
   quality_accurals_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Accurals']
@@ -1638,6 +1768,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_delta_gross_profit_margin_table_file_name = f'Return_premium_table_Delta_Gross_Profit_Margin_z_Wert_{nomalising_procedure}.csv'
   quality_delta_gross_profit_margin_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Delta_Gross_Profit_Margin_z_Wert/{quality_delta_gross_profit_margin_table_file_name}'
   quality_delta_gross_profit_margin_table = pd.read_csv(quality_delta_gross_profit_margin_table_file_path)
+  quality_delta_gross_profit_margin_table = quality_delta_gross_profit_margin_table.sort_values(by=['Year', 'Month'])
+  quality_delta_gross_profit_margin_table = quality_delta_gross_profit_margin_table[
+      (quality_delta_gross_profit_margin_table['Year'] > 2015) |
+      ((quality_delta_gross_profit_margin_table['Year'] == 2015) & (quality_delta_gross_profit_margin_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_delta_gross_profit_margin_table_copy = quality_delta_gross_profit_margin_table.copy()
   quality_delta_gross_profit_margin_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Delta_Gross_Profit_Margin'}, inplace=True)
   quality_delta_gross_profit_margin_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Delta_Gross_Profit_Margin']
@@ -1647,6 +1782,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_leverage_table_file_name = f'Return_premium_table_Leverage_z_Wert_{nomalising_procedure}.csv'
   quality_leverage_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Leverage_z_Wert/{quality_leverage_table_file_name}'
   quality_leverage_table = pd.read_csv(quality_leverage_table_file_path)
+  quality_leverage_table = quality_leverage_table.sort_values(by=['Year', 'Month'])
+  quality_leverage_table = quality_leverage_table[
+      (quality_leverage_table['Year'] > 2015) |
+      ((quality_leverage_table['Year'] == 2015) & (quality_leverage_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_leverage_table_copy = quality_leverage_table.copy()
   quality_leverage_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Leverage'}, inplace=True)
   quality_leverage_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Leverage']
@@ -1656,6 +1796,11 @@ for nomalising_procedure in nomalising_procedure_list:
   quality_return_on_assets_table_file_name = f'Return_premium_table_Return_on_Assets_z_Wert_{nomalising_procedure}.csv'
   quality_return_on_assets_table_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/single_metric/Return_on_Assets_z_Wert/{quality_return_on_assets_table_file_name}'
   quality_return_on_assets_table = pd.read_csv(quality_return_on_assets_table_file_path)
+  quality_return_on_assets_table = quality_return_on_assets_table.sort_values(by=['Year', 'Month'])
+  quality_return_on_assets_table = quality_return_on_assets_table[
+      (quality_return_on_assets_table['Year'] > 2015) |
+      ((quality_return_on_assets_table['Year'] == 2015) & (quality_return_on_assets_table['Month'] >= 7))
+  ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
   quality_return_on_assets_table_copy = quality_return_on_assets_table.copy()
   quality_return_on_assets_table_copy.rename(columns={'Return_Premium_monthly': 'Return_Premium_monthly_Return_on_Assets'}, inplace=True)
   quality_return_on_assets_table_necessary_columns = ['Rebalancing_Jahr', 'Datum_Monatsende', 'Year', 'Month', 'Return_Premium_monthly_Return_on_Assets']
@@ -1701,6 +1846,9 @@ for nomalising_procedure in nomalising_procedure_list:
       how='left'
   )
 
+  #3.A.5 Sort the table after the merge is complete to ensure consistency along the time axis
+  merg_regression_table_value = merg_regression_table_value.sort_values(by=['Year', 'Month']).reset_index(drop=True)
+
 
   #3.B Quality Portfolio
   #3.B.1 First merge between quality and first single metric portfolio file
@@ -1735,6 +1883,8 @@ for nomalising_procedure in nomalising_procedure_list:
       how='left'
   )
 
+  #3.B.5 Sort the table after the merge is complete to ensure consistency along the time axis
+  merg_regression_table_quality = merg_regression_table_quality.sort_values(by=['Year', 'Month']).reset_index(drop=True)
 
   #4. Calculation of the spanning test
   #4.A Value Portfolio
@@ -1833,7 +1983,7 @@ for nomalising_procedure in nomalising_procedure_list:
   spanning_tests_value_file_name = f"Results_FF2_spanning_table_value_{nomalising_procedure}.csv"
   spanning_tests_value_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{spanning_tests_value_file_name}'
 
-  #8.A.2 Storing the file as an Excel template - Value Portfolio
+  #8.A.2 Storing the file as an CSV template - Value Portfolio
   merg_regression_table_value.to_csv(spanning_tests_value_file_path, index=False)
 
 
@@ -1842,7 +1992,7 @@ for nomalising_procedure in nomalising_procedure_list:
   spanning_tests_quality_file_name = f"Results_FF2_spanning_table_quality_{nomalising_procedure}.csv"
   spanning_tests_quality_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/A_Auswertungen/Calculation_tables/FF2/{spanning_tests_quality_file_name}'
 
-  #8.B.2 Storage of the file as an Excel template - Quality Portfolio
+  #8.B.2 Storage of the file as an CSV template - Quality Portfolio
   merg_regression_table_quality.to_csv(spanning_tests_quality_file_path, index=False)
 
   print(f'Storage of the result tables was successfut\nStorage path statistical calculation tables: \n1. Value: {spanning_tests_value_file_path}\n2. Quality: {spanning_tests_quality_file_path}')
@@ -1895,11 +2045,16 @@ for portfolio_factor in portfolio_factor_list:
 
       print(f'\nProcessing 3-Factor-Fama-and-French-Regression for {portfolio_factor}-portfolio for normalising procedure {nomalising_procedure}')
 
-      #1. Retrieving the necessary data files
+      #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
       #1.A Porfolio risk premium file
       factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
       factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
       factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+      factor_portfoio_table_return_premium = factor_portfoio_table_return_premium.sort_values(by=['Year', 'Month'])
+      factor_portfoio_table_return_premium = factor_portfoio_table_return_premium[
+          (factor_portfoio_table_return_premium['Year'] > 2015) |
+          ((factor_portfoio_table_return_premium['Year'] == 2015) & (factor_portfoio_table_return_premium['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
       factor_portfoio_table_return_premium_copy = factor_portfoio_table_return_premium.copy()
       factor_portfoio_table_return_premium_copy.rename(columns={'Return_Premium_monthly': f'Return_Premium_monthly_{portfolio_factor}'}, inplace=True)
       factor_portfoio_table_return_premium_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', f'Return_Premium_monthly_{portfolio_factor}']
@@ -1911,6 +2066,11 @@ for portfolio_factor in portfolio_factor_list:
       mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
       mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
       mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+      mkt_portfolio_tabel = mkt_portfolio_tabel.sort_values(by=['Year', 'Month'])
+      mkt_portfolio_tabel = mkt_portfolio_tabel[
+          (mkt_portfolio_tabel['Year'] > 2015) |
+          ((mkt_portfolio_tabel['Year'] == 2015) & (mkt_portfolio_tabel['Month'] >= 7))
+      ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
       mkt_portfolio_tabel_copy = mkt_portfolio_tabel.copy()
       mkt_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'MKT_Riskpremium']
       mkt_ffm_table = mkt_portfolio_tabel_copy[mkt_portfolio_tabel_necessary_columns].copy()
@@ -1921,6 +2081,11 @@ for portfolio_factor in portfolio_factor_list:
       smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
       smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
       smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+      smb_wml_portfolio_tabel = smb_wml_portfolio_tabel.sort_values(by=['Year_current_year', 'Month'])
+      smb_wml_portfolio_tabel = smb_wml_portfolio_tabel[
+          (smb_wml_portfolio_tabel['Year_current_year'] > 2015) |
+          ((smb_wml_portfolio_tabel['Year_current_year'] == 2015) & (smb_wml_portfolio_tabel['Month'] >= 7))
+      ].sort_values(by=['Year_current_year', 'Month']).copy().reset_index(drop=True)
       smb_wml_portfolio_tabel_copy = smb_wml_portfolio_tabel.copy()
       smb_wml_portfolio_tabel_copy.rename(columns={'Datum_Monatsende_current_year': 'Datum_Monatsende', 'Year_current_year': 'Year'}, inplace=True)
       smb_wml_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'SMB_Riskpremium_monthly', 'WML_Riskpremium_monthly']
@@ -1947,6 +2112,9 @@ for portfolio_factor in portfolio_factor_list:
           on=['Rebalancing_Jahr', 'Year', 'Month'],
           how='left'
       )
+
+      #3.C Sort the table after the merge is complete to ensure consistency along the time axis
+      merg_ffm_regression = merg_ffm_regression.sort_values(by=['Year', 'Month']).reset_index(drop=True)
 
 
       #4. Calculation of 3-Factor-Fama-and-French-Regression
@@ -2036,11 +2204,16 @@ for market_regime in range(number_market_regimes):
 
         print(f'\nProcessing 3-Factor-Fama-and-French-Regression for {portfolio_factor}-portfolio for normalising procedure {nomalising_procedure}')
 
-        #1. Retrieving the necessary data files
+        #1. Retrieving the necessary data files and to delete the first row (June 2015), as this row does not contain an actual return and the data series begins with the return for July 2015
         #1.A Porfolio riskpremium file
         factor_portfoio_table_return_premium_file_name = f'Return_premium_table_{portfolio_factor}_{nomalising_procedure}.csv'
         factor_portfoio_table_return_premium_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/1_Portfolio/{portfolio_factor}/{factor_portfoio_table_return_premium_file_name}'
         factor_portfoio_table_return_premium = pd.read_csv(factor_portfoio_table_return_premium_file_path)
+        factor_portfoio_table_return_premium = factor_portfoio_table_return_premium.sort_values(by=['Year', 'Month'])
+        factor_portfoio_table_return_premium = factor_portfoio_table_return_premium[
+            (factor_portfoio_table_return_premium['Year'] > 2015) |
+            ((factor_portfoio_table_return_premium['Year'] == 2015) & (factor_portfoio_table_return_premium['Month'] >= 7))
+        ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
         factor_portfoio_table_return_premium_copy = factor_portfoio_table_return_premium.copy()
         factor_portfoio_table_return_premium_copy.rename(columns={'Return_Premium_monthly': f'Return_Premium_monthly_{portfolio_factor}'}, inplace=True)
         factor_portfoio_table_return_premium_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', f'Return_Premium_monthly_{portfolio_factor}']
@@ -2052,6 +2225,11 @@ for market_regime in range(number_market_regimes):
         mkt_portfolio_tabel_file_name = f'MKT_riskpremium_table_all_years.csv'
         mkt_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{mkt_portfolio_tabel_file_name}'
         mkt_portfolio_tabel = pd.read_csv(mkt_portfolio_tabel_file_path)
+        mkt_portfolio_tabel = mkt_portfolio_tabel.sort_values(by=['Year', 'Month'])
+        mkt_portfolio_tabel = mkt_portfolio_tabel[
+            (mkt_portfolio_tabel['Year'] > 2015) |
+            ((mkt_portfolio_tabel['Year'] == 2015) & (mkt_portfolio_tabel['Month'] >= 7))
+        ].sort_values(by=['Year', 'Month']).copy().reset_index(drop=True)
         mkt_portfolio_tabel_copy = mkt_portfolio_tabel.copy()
         mkt_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'MKT_Riskpremium']
         mkt_ffm_table = mkt_portfolio_tabel_copy[mkt_portfolio_tabel_necessary_columns].copy()
@@ -2062,6 +2240,11 @@ for market_regime in range(number_market_regimes):
         smb_wml_portfolio_tabel_file_name = f'SMB_WML_riskpremium_table_all_years.csv'
         smb_wml_portfolio_tabel_file_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hilfstabellen/Risikoprämien/{smb_wml_portfolio_tabel_file_name}'
         smb_wml_portfolio_tabel = pd.read_csv(smb_wml_portfolio_tabel_file_path)
+        smb_wml_portfolio_tabel = smb_wml_portfolio_tabel.sort_values(by=['Year_current_year', 'Month'])
+        smb_wml_portfolio_tabel = smb_wml_portfolio_tabel[
+            (smb_wml_portfolio_tabel['Year_current_year'] > 2015) |
+            ((smb_wml_portfolio_tabel['Year_current_year'] == 2015) & (smb_wml_portfolio_tabel['Month'] >= 7))
+        ].sort_values(by=['Year_current_year', 'Month']).copy().reset_index(drop=True)
         smb_wml_portfolio_tabel_copy = smb_wml_portfolio_tabel.copy()
         smb_wml_portfolio_tabel_copy.rename(columns={'Datum_Monatsende_current_year': 'Datum_Monatsende', 'Year_current_year': 'Year'}, inplace=True)
         smb_wml_portfolio_tabel_necessary_columns = ['Rebalancing_Jahr', 'Year', 'Month', 'SMB_Riskpremium_monthly', 'WML_Riskpremium_monthly']
@@ -2105,6 +2288,9 @@ for market_regime in range(number_market_regimes):
             on=['Rebalancing_Jahr', 'Year', 'Month'],
             how='left'
         )
+
+        #3.D Sort the table after the merge is complete to ensure consistency along the time axis
+        merg_ffm_regression_regime = merg_ffm_regression_regime.sort_values(by=['Year', 'Month']).reset_index(drop=True)
 
 
         #4. Calculation of 3-Factor-Fama-and-French-Regression
