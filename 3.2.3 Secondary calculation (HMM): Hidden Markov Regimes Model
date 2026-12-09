@@ -30,7 +30,7 @@ from hmmlearn.hmm import GaussianHMM                                            
 start_year = 2015                                                               #Start year
 end_year = 2024                                                                 #End year
 
-start_month = 6                                                                 #Start month
+start_month = 7                                                                 #Start month
 
 year_of_data = start_year                                                       #Counting variable
 
@@ -128,16 +128,16 @@ benchmark_portfolio_table_copy = benchmark_portfolio_table.sort_values(by=['Year
 #2. Preparation of the data table for the HMM function
 #2.1 Calculation of twelvemonth trailing standard deviation (volatility)
 benchmark_portfolio_table_copy['logaritmic_monthly_return'] = np.log(1 + benchmark_portfolio_table_copy['monthly_portfolio_return'])
-benchmark_portfolio_table_copy[f'trailing_volatility_{volatility_trailing_months}'] = benchmark_portfolio_table_copy['logaritmic_monthly_return'].rolling(window=volatility_trailing_months).std() * np.sqrt(12)
+benchmark_portfolio_table_copy[f'trailing_volatility_{volatility_trailing_months}'] = benchmark_portfolio_table_copy['logaritmic_monthly_return'].rolling(window=volatility_trailing_months).std() #* np.sqrt(12)
 
 #2.2 Creating a new clean data table for further calculation (due to the trailing function for volatility, the first eleven rows of this column are empty)
-calculation_variables = ['monthly_portfolio_return', f'trailing_volatility_{volatility_trailing_months}']
+calculation_variables = ['logaritmic_monthly_return', f'trailing_volatility_{volatility_trailing_months}']   #monthly_portfolio_return
 benchmark_portfolio_table_further_calculation = benchmark_portfolio_table_copy.dropna(subset=calculation_variables).reset_index(drop=True)
 
 #2.3 Creating a data array that only consists of the two observation variables for the HMM
 #   1. monthly returns:       'monthly_portfolio_return'
 #   2. trailing volatility:   f'trailing_volatility_{volatility_trailing_months}'
-observ_variable_array = benchmark_portfolio_table_further_calculation[['monthly_portfolio_return', f'trailing_volatility_{volatility_trailing_months}']].values
+observ_variable_array = benchmark_portfolio_table_further_calculation[['logaritmic_monthly_return', f'trailing_volatility_{volatility_trailing_months}']].values
 
 
 #3. Running the HMM via the HMM function
@@ -247,7 +247,7 @@ for regime_sequence in range(number_of_regime_sequences):
 #To avoid errors in subsequent calculations and ensure data consistency, the first regime table is retrieved again and all months prior to the model
 #time period are deleted.
 #The first regime always has the regime number 0.
-#10.1 Datei einlesen
+#10.1 Retreiving Data
 regime_0_name = f'{number_of_regimes}_Regime_HMM_Single_Results_0.csv'
 regime_0_path = f'/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Hidden_Markov_Modell/{regime_0_name}'
 regime_0 = pd.read_csv(regime_0_path)
@@ -258,7 +258,7 @@ regime_0 = regime_0[
     ((regime_0['Year'] == start_year) & (regime_0['Month'] >= start_month))
 ].copy()
 
-#10.3 Bereinigte Datei speichern
+#10.3 Storing Data
 regime_0.to_csv(regime_0_path, index=False)
 
 
