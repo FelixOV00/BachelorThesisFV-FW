@@ -4,7 +4,7 @@ After code 3.2.2 the following code calculates the eleven year table with the pr
 Note: the following code is a copy of code 4. In this moment it is unsed to creat the eleven year table. The only difference is that the paths of the file are not the same. The further calculation tables of Code 3.C for the years 2015 to 2024 are copied in the proxy folder for the HMM to avoid confusion.
 '''
 
-#Code 5.3.2 Calculation of eleven-year output table proxy
+#Code 3.2.2 Calculation of eleven-year output table proxy
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
