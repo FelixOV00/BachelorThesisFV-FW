@@ -8,7 +8,7 @@ Based on this data the code calculates the monthly return of a stock based on th
 The code calculates the monthly return for the current year of a rebalancing frequency (30.06.t - 30.06.t+1).
 '''
 
-#Code 2.3: Merges the raw data of stock price data, dividends data, and company data to one table (for each year and one table of all years)
+#Code 2.3.1: Merges the raw data of stock price data, dividends data, and company data to one table (for each year and one table of all years)
 #--------------------------------------------------------------------------------------------------------------------------------------------
 # List of sections
 #--------------------------------------------------------------------------------------------------------------------------------------------
