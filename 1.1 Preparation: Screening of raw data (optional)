@@ -4,7 +4,7 @@ This code can be used to backtest the overall quality of the raw data.
 The code creates sector-specific data tables that can give an overview of the data in each sector and its development over the observation period.
 '''
 
-Code 1: Screening of rehabilitation data (optional)
+Code 1: Screening of raw data data (optional)
 #Code 1.1: This code can be used to backtest the overall quality of the raw data.
 #The code creates sector-specific data tables that can give an overview of the data in each sector and its development over the observation period.
 #--------------------------------------------------------------------------------------------------------------------------------------------
@@ -188,5 +188,3 @@ file_name_result = f'missing_data_sector__all_years.csv'
 file_path_result = f"/content/drive/MyDrive/Bachelorthesis/Ergebnisdateien/Vorprüfungen/Nutzbarkeit/{file_name_result}"
 missing_data_table.to_csv(file_path_result, index=False)                                                                    #Storing result files
 missing_data_table
-
-
