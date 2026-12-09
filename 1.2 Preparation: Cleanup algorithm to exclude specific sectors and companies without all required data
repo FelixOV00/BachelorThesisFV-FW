@@ -3,9 +3,10 @@ The following code serves the following purpose: Cleaning the raw data from LSEG
 
 The code records, for documentation purposes, how many companies remain available for the portfolio model each year after excluding certain sectors (gross number of companies) and how many companies remain available after excluding those companies that lack the necessary corporate data (net number of companies).
 
-This code provides two kinds of exclusion:
+This code provides three kinds of exclusion:
   1. removing sectors that are not to be included in the portfolio model
-  2. removing from the raw data those companies that do not have all the data required to calculate the metrics.
+  2. removing company data that is published behind the cutoff date 31.05 of each year
+  3. removing from the raw data those companies that do not have all the data required to calculate the metrics.
 
 The code should save a table containing the usable companies for each year and generate two charts:
   1. A bar chart showing the total number of companies in each year, the number of companies used, the number of companies from the excluded sectors, and the number of companies for which not all required data is available.
@@ -98,12 +99,12 @@ metric_dictionary = {
     'Earnings_Yield': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Jahresueberschuss', 'Marktkapitalisierung']
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Marktkapitalisierung']
     },
     'Book_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Marktkapitalisierung']
+        'raw_data': ['Eigenkapital', 'Marktkapitalisierung']
     },
     'Cashflow_to_Price': {
         'factor': 'value',
@@ -118,7 +119,7 @@ metric_dictionary = {
     'Accurals': {
         'factor': 'quality',
         'logic': 'negativ',
-        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen_VJ']
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen']
     },
     'Leverage': {
         'factor': 'quality',
