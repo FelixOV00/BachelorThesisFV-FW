@@ -90,7 +90,7 @@ result_list_metric_calculation = []                                             
 #Input:
 #Two arguments are necessary:
 # marketcapitalisation = the market capitalisation of the stock
-# earnings = net income of the company
+# earnings = netprofits before extraordinary items of the company
 
 #Output:
 # ey = earnings yield of the company
@@ -102,21 +102,18 @@ def earningsyiel(marketcapitalisation, earnings):
 
 #Book-to-price
 #Description: Calculation of the metric book-to-price. In this calculation the book value is
-#defined as the difference between total assets and total debt of the company and is calculated in
-#this function. However the function does not return the result of this calculation.
+#defined as the book value of equity of the company.
 
 #Input:
-#Three arguments are necessary:
+#Two arguments are necessary:
 # marketcapitalisation = the market capitalisation of the stock
-# totalassets = total assets of the company
-# debt = total debt of the company
+# equity = book value of equity of a company at time t (book value of equity (book) = totalassets - debt)
 
 #Output:
 # bp = book-to-price metric of the company
 
-def booktoprice(marketcapitalisation, totalassets, debt):
-  book = totalassets - debt
-  bp = book / (marketcapitalisation)
+def booktoprice(marketcapitalisation, equity):
+  bp = equity / (marketcapitalisation)
   return bp
 
 
@@ -164,7 +161,8 @@ def ebitda_to_ev(marketcapitalisation, debt, liquidity, ebitda):
 
 #Accrual (Joseph Piotroski)
 #Description: Calculation of the accruals of a company as a proportion of total assets. This metric has
-#different calculation definitions. In this code the following definition of Joseph Piotroski is used:
+#different calculation definitions. In this code the following definition of Joseph Piotroski is used with the amendment that the accruals
+#are scaled by the total assets at the end of the year:
 #"I define the variable ACCRUAL as the current year's net income before extraordinary items less cash flow from operations,
 #scaled by beginning-of-the-year total assets." (Piotroski, J, 2000, p. 8).
 
@@ -172,13 +170,13 @@ def ebitda_to_ev(marketcapitalisation, debt, liquidity, ebitda):
 #Three arguments are necessary:
 # netpbexi = netprofits before extraordinary items of year t
 # cfoperatings = cash flow from operations of year t
-# totalassets2 = total assets of year t-1 (previous year)
+# totalassets = total assets of year t
 
 #Output:
 # accrural_scaled = accrual metric of the company
 
-def accural(netpbexi, cfoperatings, totalassets2):
-  accrural_scaled = (netpbexi - cfoperatings) / totalassets2
+def accural(netpbexi, cfoperatings, totalassets):
+  accrural_scaled = (netpbexi - cfoperatings) / totalassets
   return accrural_scaled
 
 
@@ -252,12 +250,12 @@ metric_dictionary = {
     'Earnings_Yield': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Jahresueberschuss', 'Marktkapitalisierung']
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Marktkapitalisierung']
     },
     'Book_to_Price': {
         'factor': 'value',
         'logic': 'positiv',
-        'raw_data': ['Gesamtvermoegen', 'Gesamtverschuldung', 'Marktkapitalisierung']
+        'raw_data': ['Eigenkapital', 'Marktkapitalisierung']
     },
     'Cashflow_to_Price': {
         'factor': 'value',
@@ -272,7 +270,7 @@ metric_dictionary = {
     'Accurals': {
         'factor': 'quality',
         'logic': 'negativ',
-        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen_VJ']
+        'raw_data': ['Ergebnis_vor_ao_Posten', 'Operativer_Cashflow', 'Gesamtvermoegen']
     },
     'Leverage': {
         'factor': 'quality',
@@ -321,11 +319,10 @@ def metric_decision_calculation(metric_name, dictionary_info, file_name):
   elif metric_name == 'Book_to_Price':
     required_data = dictionary_info['raw_data']
 
-    totalassets_bp = file_name[required_data[0]]
-    debt_bp = file_name[required_data[1]]
-    marketcapitalisation_bp = file_name[required_data[2]]
+    equity_bp = file_name[required_data[0]]
+    marketcapitalisation_bp = file_name[required_data[1]]
 
-    metric_value = booktoprice(marketcapitalisation=marketcapitalisation_bp, totalassets=totalassets_bp, debt=debt_bp)
+    metric_value = booktoprice(marketcapitalisation=marketcapitalisation_bp, equity=equity_bp)
 
   #3. Cashflow-to-Price
   elif metric_name == 'Cashflow_to_Price':
@@ -353,9 +350,9 @@ def metric_decision_calculation(metric_name, dictionary_info, file_name):
 
     netpbexi_acc = file_name[required_data[0]]
     cfoperatings_acc = file_name[required_data[1]]
-    totalassets2_acc = file_name[required_data[2]]
+    totalassets_acc = file_name[required_data[2]]
 
-    metric_value = accural(netpbexi=netpbexi_acc, cfoperatings=cfoperatings_acc, totalassets2=totalassets2_acc)
+    metric_value = accural(netpbexi=netpbexi_acc, cfoperatings=cfoperatings_acc, totalassets=totalassets_acc)
 
   #6. Leverage
   elif metric_name == 'Leverage':
